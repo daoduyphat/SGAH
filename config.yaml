@@ -1,0 +1,26 @@
+# cau hinh du lieu va huan luyen sgd-net
+
+# chon dataset muon chay: 'conic', 'isic2018', hoac 'cross_dataset'
+dataset_name: "conic"
+
+# duong dan goc toi cac thu muc du lieu da duoc xu ly chuan hoa
+data_dirs:
+  conic: "datasets/CoNIC/CoNIC-dataset"
+  isic2018: "datasets/ISIC2018_SGDNet_Data"
+  isic2016_ph2: "datasets/ISIC2016&PH2/ISIC2016_PH2"
+
+# cac sieu tham so huan luyen (hyperparameters)
+training:
+  batch_size: 16
+  epochs: 50
+  lr: 0.0001
+  num_workers: 4
+  image_size: 256
+  input_channels: 3
+  num_classes: 1
+  pretrained: true
+
+# trong so cho ham loss (phan vung + duong bien)
+loss_weights:
+  seg_weight: 1.0
+  edge_weight: 0.5
