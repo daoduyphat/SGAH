@@ -50,7 +50,7 @@ ResAttention U-Net++ sử dụng xương sống ResNet-34 kết hợp mạng lư
 * **Nhánh trích xuất biên (SGE):** Nhận đặc trưng sâu nhất $x_4$ (512 kênh) kết hợp với đặc trưng nông $x_1$ (64 kênh) thông qua phép nội suy song tuyến (bilinear upsampling) và các lớp tích chập để tạo ra bản đồ biên thô (Edge Map 1 kênh) cùng bản đồ định hướng (Guidance Map 16 kênh).
 * **Module SGDC:** Bốn khối SGDC được đặt sau bốn tầng đặc trưng của ResNet-34 để thực hiện phép tích hợp đặc trưng hướng dẫn cấu trúc trước khi truyền sang bộ giải mã.
 * **Bộ giải mã (U-Net++ Dense Decoder):** Sử dụng cấu trúc lưới tam giác liên kết tắt dày đặc với các khối `ResidualConv` gồm hai lớp tích chập $3 \times 3$, `BatchNorm2d` và kích hoạt `ReLU`.
-* **Khối đầu ra:** Tầng đặc trưng trên cùng tại nút $x_{0,4}$ được đưa qua khối CBAM (Channel Attention + Spatial Attention) và lớp tích chập $1 \times 1$ để sinh ra mặt nạ phân vùng cuối cùng.
+* **Khối đầu ra:** Tầng đặc trưng trên cùng tại nút x<sub>0,4</sub> được đưa qua khối CBAM (Channel Attention + Spatial Attention) và lớp tích chập $1 \times 1$ để sinh ra mặt nạ phân vùng cuối cùng.
 
 #### Đánh giá ưu điểm và nhược điểm
 * **Ưu điểm:**
@@ -89,7 +89,7 @@ Nhằm thu gọn mô hình về mức siêu nhẹ (dưới 15M tham số) và đ
 * **Nguyên nhân kỹ thuật dẫn đến sự suy giảm:**
   1. **Khoảng trống độ phân giải (Resolution Gap):** MiT-B0 sử dụng lớp Overlap Patch Embedding ở Stage 1 để nén trực tiếp ảnh $256 \times 256$ xuống $64 \times 64$ ($H/4$). Toàn bộ mức phân giải $128 \times 128$ ($H/2$) bị bỏ qua. Các nhân tế bào trong CoNIC có kích thước cực nhỏ và ranh giới tiếp xúc hẹp; việc giảm mẫu 4 lần ngay từ đầu khiến các khe hở giữa các tế bào liền kề bị xóa nhòa, dẫn đến dính chùm tế bào khi dự đoán.
   2. **Tỷ lệ giảm không gian (Spatial Reduction Ratios) quá thô:** MiT-B0 mặc định sử dụng $SR = [8, 4, 2, 1]$ trong cơ chế Efficient Self-Attention. Tại Stage 1, việc nén không gian 8 lần ($K \times K = 8 \times 8$) làm mất mát nghiêm trọng số lượng visual tokens ở các tầng đặc trưng biên.
-  3. **Điểm nghẽn thông tin tại nút $x_{0,4}$:** Mạng chỉ sử dụng duy nhất nút sâu nhất $x_{0,4}$ của U-Net++ để đưa qua CBAM sinh mask, làm thất thoát các thông tin cục bộ phong phú đã được tổng hợp ở các nút $x_{0,2}$ và $x_{0,3}$.
+  3. **Điểm nghẽn thông tin tại nút x<sub>0,4</sub>:** Mạng chỉ sử dụng duy nhất nút sâu nhất x<sub>0,4</sub> của U-Net++ để đưa qua CBAM sinh mask, làm thất thoát các thông tin cục bộ phong phú đã được tổng hợp ở các nút x<sub>0,2</sub> và x<sub>0,3</sub>.
 
 ---
 
@@ -106,21 +106,25 @@ Nhằm khắc phục toàn bộ các điểm yếu của Seg-SGDNet trên tập 
 #### Các cải tiến đột phá trong cấu trúc
 1. **High-Resolution Stem (HRStem):**
    * Xây dựng nhánh tích chập cục bộ: `Conv 3×3 (stride 2) + InstanceNorm2d + LeakyReLU(0.01)` hoạt động song song với Transformer.
-   * Tạo ra tầng đặc trưng $x_{0,0}$ ở độ phân giải thực **$128 \times 128$ (64 kênh, $H/2$)**. Nhánh này bổ sung Inductive Bias cục bộ, bảo vệ trọn vẹn ranh giới và khoảng cách giữa các nhân tế bào vi mô.
+   * Tạo ra tầng đặc trưng x<sub>0,0</sub> ở độ phân giải thực **$128 \times 128$ (64 kênh, $H/2$)**. Nhánh này bổ sung Inductive Bias cục bộ, bảo vệ trọn vẹn ranh giới và khoảng cách giữa các nhân tế bào vi mô.
 2. **Bảo toàn Visual Tokens trong Transformer:**
    * Tinh chỉnh lại tỷ lệ giảm không gian của các khối Efficient Self-Attention trong MiT-B0 thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì $[8, 4, 2, 1]$).
    * Cơ chế này giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2, bảo đảm các đặc trưng vị trí không bị nén mất.
 3. **High-Resolution SGE (HR-SGE):**
-   * Nhánh trích xuất viền SGE được nâng cấp để tiếp nhận trực tiếp tầng $x_{0,0}$ ($128 \times 128$) kết hợp với tầng ngữ cảnh sâu $x_{4,0}$ ($8 \times 8$).
+   * Nhánh trích xuất viền SGE được nâng cấp để tiếp nhận trực tiếp tầng x<sub>0,0</sub> ($128 \times 128$) kết hợp với tầng ngữ cảnh sâu x<sub>4,0</sub> ($8 \times 8$).
    * Tích hợp khối `EdgeEnhancer` sử dụng cặp toán tử Sobel ($G_x, G_y$) và `BottleneckRefiner` tại kích thước $128 \times 128$, cung cấp bản đồ hướng dẫn cấu trúc siêu nét (16 kênh).
 4. **Mở rộng SGDC thành 5 cấp phân giải hoàn chỉnh:**
    * Mở rộng từ 4 khối thành **5 khối SGDC (SGDC 0 đến SGDC 4)** hoạt động trên toàn bộ 5 bậc kích thước: $128 \times 128$, $64 \times 64$, $32 \times 32$, $16 \times 16$, $8 \times 8$.
    * Mỗi tầng đều được điều biến cấu trúc thông qua trọng số không gian (Sigmoid) và trọng số kênh (Softmax) dựa trên bản đồ hướng dẫn.
 5. **U-Net++ Dense Decoder 5 cấp chuẩn nnU-Net:**
-   * Cấu trúc giải mã 5 cấp phân giải hoàn chỉnh ($x_{0,0} \rightarrow x_{0,4}$), toàn bộ dùng `InstanceNorm2d` và `LeakyReLU(0.01)` trong các khối `ResidualConv`, đảm bảo độ ổn định gradient tối đa.
+   * Cấu trúc giải mã 5 cấp phân giải hoàn chỉnh (x<sub>0,0</sub> → x<sub>0,4</sub>), toàn bộ dùng `InstanceNorm2d` và `LeakyReLU(0.01)` trong các khối `ResidualConv`, đảm bảo độ ổn định gradient tối đa.
 6. **Cụm Multi-Scale Feature Aggregation (MFA Head):**
-   * Thay vì chỉ trích xuất từ một nút $x_{0,4}$, MFA Head thực hiện ghép nối hội tụ cả ba nút độ phân giải cao:
-     $$\text{Feat}_{\text{fused}} = \text{Concat}(x_{0,2}, x_{0,3}, x_{0,4}) \in \mathbb{R}^{B \times 192 \times 128 \times 128}$$
+   * Thay vì chỉ trích xuất từ một nút duy nhất x<sub>0,4</sub>, MFA Head thực hiện ghép nối hội tụ cả ba nút độ phân giải cao x<sub>0,2</sub>, x<sub>0,3</sub> và x<sub>0,4</sub>:
+
+$$
+\text{Feat}_{\text{fused}} = \text{Concat}(x_{0,2}, \, x_{0,3}, \, x_{0,4}) \in \mathbb{R}^{B \times 192 \times 128 \times 128}
+$$
+
    * Sau đó chiếu qua lớp tích chập $1 \times 1$ nén về 64 kênh, giải phóng triệt để hiện tượng nghẽn cổ chai thông tin.
 7. **Khối Refinement Head (Tái tạo biên sắc nét):**
    * Thay vì dùng phép phóng to song tuyến (Bilinear Interpolation) đơn thuần lên mask nhị phân, mạng sử dụng khối `Refinement Head` gồm tích chập $3 \times 3$ có trọng số học được kết hợp nội suy để khử hiện tượng răng cưa ranh giới, khôi phục mặt nạ sắc nét từ $128 \times 128$ lên kích thước gốc $256 \times 256$.
@@ -161,7 +165,10 @@ Dữ liệu thực nghiệm dưới đây được trích xuất trực tiếp t
 ### 4.2. Khảo sát thực nghiệm tỉ trọng mất mát đường biên ($\lambda$) trên Seg-SGDNet
 
 Hàm mất mát tổng thể được định nghĩa như sau:
-$$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}}(\text{Mask}, Y_{\text{mask}}) + \lambda \cdot \mathcal{L}_{\text{edge}}(\text{Edge}, Y_{\text{edge}})$$
+
+$$
+\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}}(\text{Mask}, Y_{\text{mask}}) + \lambda \cdot \mathcal{L}_{\text{edge}}(\text{Edge}, Y_{\text{edge}})
+$$
 
 Dưới đây là bảng khảo sát ảnh hưởng của các giá trị trọng số $\lambda \in \{0.5, 1.0, 3.0\}$ đối với mô hình Seg-SGDNet:
 
@@ -248,6 +255,7 @@ datasets/
 ### 6.2. Thu thập và Xử lý Dataset (ĐÃ HOÀN TẤT)
 
 > **Quy chuẩn chung:** Toàn bộ nhãn đường viền ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE đều có **độ dày chuẩn xác 3 pixel** được tạo bằng phép toán hình thái học:
+>
 > $$\text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})$$
 
 Quy trình xử lý chi tiết cho từng bộ dữ liệu:
