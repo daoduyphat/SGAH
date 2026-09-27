@@ -332,7 +332,6 @@ E:\SR-Net\
   * Tính toán hàm mất mát đa mục tiêu kết hợp: BCE Loss + Dice Loss cho phân vùng thân đối tượng và Dice Loss cho đường ranh giới.
   * Tự động lưu checkpoint có điểm số Validation cao nhất (`*_best.pth`) và xuất bảng kết quả chi tiết từng fold/từng ảnh ra định dạng bảng học thuật.
 * **`requirements.txt`:** Liệt kê các thư viện phụ thuộc cốt lõi của dự án: `torch`, `torchvision`, `timm`, `einops`, `albumentations`, `opencv-python`, `pandas`, `scikit-learn`, `pdfplumber`.
-* **`KẾT QUẢ THỰC NGHIỆM.pdf`:** Bản ghi dữ liệu thực nghiệm gốc chứa các bảng chỉ số đo đạc qua ba đợt kiểm thử độc lập của các mô hình trên cả ba tập dữ liệu.
 
 ---
 
