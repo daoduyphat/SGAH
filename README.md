@@ -132,12 +132,13 @@ $$
 #### Kết quả đạt được
 * Số lượng tham số tiếp tục được tối ưu xuống chỉ còn **11.78M tham số** (giảm 84.5% so với mô hình gốc 75.88M, nhẹ hơn cả Seg-SGDNet 13.24M).
 * Hiệu năng trên CoNIC phục hồi và vượt trội: **Dice đạt 82.65%**, **IoU đạt 71.08%**, **PQ đạt 51.57%** (vượt qua mức 81.61% / 69.46% của bài báo gốc).
+* Hiệu năng tổng quát hóa chéo trên ISIC 2016 & PH2 vượt qua các thế hệ trước: **Dice đạt 92.17%**, **IoU đạt 85.98%**, **HD95 đạt 12.71 px** (vượt trội so với SRNet 91.48% và Seg-SGDNet 91.57%).
 
 ---
 
 ## 4. Kết quả thực nghiệm chi tiết (Experimental Results)
 
-Dữ liệu thực nghiệm dưới đây được trích xuất trực tiếp từ các phiên chạy đánh giá được lưu trữ tại tài liệu `KẾT QUẢ THỰC NGHIỆM.pdf`.
+Dữ liệu thực nghiệm dưới đây được trích xuất trực tiếp từ các phiên chạy đánh giá được lưu trữ tại tài liệu `KẾT QUẢ THỰC NGHIỆM.pdf` kết hợp các phiên đánh giá mới nhất trên GPU T4.
 
 ### 4.1. Bảng so sánh hiệu năng tổng thể trên các tập dữ liệu
 
@@ -146,19 +147,19 @@ Dữ liệu thực nghiệm dưới đây được trích xuất trực tiếp t
 | **CoNIC** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | - |
 | *(Tế bào ung thư ruột)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
 | | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
-| | **SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3)** | **11.78M** | 48.03 | **82.65** | **71.08** | **51.57** | **10.76** |
+| | **SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3)** | **11.78M** | **48.03** | **82.65** | **71.08** | **51.57** | **10.76** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2016 & PH2** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 92.93 | 87.29 | - | - |
 | *(Tổng quát hóa chéo)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
 | | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
-| | SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3) | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
+| | **SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3)** | **11.78M** | **48.03** | **92.17** | **85.98** | - | **12.71** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2018** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
 | *(5-Fold Cross Val)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
 | | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
 | | SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3) | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
 
-> **Ghi chú quan trọng:** Do giới hạn thời gian huấn luyện và tài nguyên tính toán thực tế, mô hình `seg_former_4` hiện tại mới chỉ được đánh giá hoàn tất trên tập dữ liệu CoNIC. Các kết quả trên tập ISIC 2016 & PH2 và ISIC 2018 sẽ tiếp tục được bổ sung sau khi quá trình huấn luyện hoàn tất.
+> **Ghi chú quan trọng:** Mô hình `seg_former_4` đã hoàn tất đánh giá thành công trên **CoNIC** (Dice 82.65%, IoU 71.08%, PQ 51.57%) và **ISIC 2016 & PH2** (Dice 92.17%, IoU 85.98%, HD95 12.71 px). Kết quả trên tập ISIC 2018 (5-fold cross validation) sẽ tiếp tục được bổ sung sau khi quá trình huấn luyện hoàn tất.
 
 ---
 
@@ -187,7 +188,7 @@ Dưới đây là bảng khảo sát ảnh hưởng của các giá trị trọn
 1. **Đánh đổi giữa kích thước mô hình và độ chính xác:**
    * So với mô hình gốc SGD-Net (75.88M), mô hình SRNet (30.92M) giữ được hiệu năng phân vùng cạnh tranh, đặc biệt trên tập CoNIC đạt 83.22% Dice (+1.61%). Tuy nhiên chi phí GFLOPs tăng lên 54.40 do mạng U-Net++ dày đặc.
    * Seg-SGDNet (13.24M) đạt hiệu quả nén tham số cao nhất và tốc độ tính toán nhanh nhất (27.47 GFLOPs), hoạt động tốt trên các tổn thương da liễu đơn khối lớn (ISIC đạt 91.57%), nhưng không bảo toàn được cấu trúc tế bào vi mô dày đặc của CoNIC.
-   * `seg_former_4` (11.78M) thiết lập sự cân bằng hợp lý: chỉ cần 11.78M tham số, mô hình đưa kết quả CoNIC lên 82.65% Dice và 71.08% IoU, khắc phục được sự suy giảm của thế hệ trước mà không cần tăng tham số.
+   * `seg_former_4` (11.78M) thiết lập sự cân bằng tối ưu: chỉ với 11.78M tham số, mô hình không chỉ đưa kết quả CoNIC lên **82.65% Dice** và **71.08% IoU**, mà còn đạt **92.17% Dice, 85.98% IoU và 12.71 px HD95** trên bài toán tổng quát hóa chéo ISIC 2016 → PH2, vượt trội hơn cả SRNet (91.48%) và Seg-SGDNet (91.57%).
 2. **Ảnh hưởng của trọng số biên $\lambda$:**
    * Đối với các tổn thương da có kích thước lớn (ISIC), biên chiếm tỷ lệ pixel nhỏ trên toàn ảnh, việc tăng $\lambda = 3.0$ hỗ trợ kéo giảm khoảng cách Hausdorff (HD95 giảm từ 14.86 xuống 14.74 px).
    * Ngược lại, đối với ảnh tế bào CoNIC với hàng trăm nhân tế bào chen chúc, mật độ pixel biên rất cao. Việc đặt $\lambda$ quá lớn ($\lambda = 3.0$) dễ gây xung đột gradient giữa nhánh tối ưu thân nhân tế bào và nhánh tối ưu khe hở ranh giới, dẫn đến sụt giảm chỉ số chất lượng thực thể (PQ giảm từ 43.37 xuống 42.39). Do đó, mức $\lambda = 0.5$ đến $1.0$ là vùng giá trị dung hòa tối ưu nhất.
