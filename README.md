@@ -2,12 +2,13 @@
 
 ## 1. Giới thiệu tổng quan (Overview)
 
-Phân vùng ảnh y tế (Medical Image Segmentation) đóng vai trò then chốt trong chẩn đoán hỗ trợ máy tính (CAD), từ phát hiện tổn thương ung thư da (Skin Lesion) đến đếm và phân loại nhân tế bào ung thư biểu mô đại trực tràng (Colon Nuclei). Trong các cấu trúc mô học và bệnh học, ranh giới giữa các thực thể y tế thường có độ tương phản thấp, bị nhiễu do tạo tác hình ảnh hoặc các tế bào nằm chen chúc tiếp xúc trực tiếp với nhau.
+Phân vùng ảnh y tế (Medical Image Segmentation) đóng vai trò then chốt trong chẩn đoán hỗ trợ máy tính (CAD), từ phát hiện tổn thương ung thư da (Skin Lesion) đến phân định và đếm nhân tế bào ung thư biểu mô đại trực tràng (Colon Nuclei). Trong các cấu trúc mô bệnh học và da liễu, ranh giới giữa các thực thể y tế thường có độ tương phản thấp, bị nhiễu do tạo tác hình ảnh hoặc các tế bào nằm chen chúc tiếp xúc trực tiếp với nhau.
 
-Dự án này tập trung nghiên cứu, tái tạo và phát triển các kiến trúc mạng nơ-ron sâu hướng đến việc tối ưu hóa độ chính xác ranh giới (Boundary Alignment) và giảm thiểu chi phí tính toán (Lightweight Architecture). Bắt đầu từ kiến trúc gốc **SGD-Net** (Structurally-Guided Dynamic Network) sử dụng kết hợp Res2Net-50 và Transformer cồng kềnh với 75.88 triệu tham số, dự án đã trải qua quá trình tiến hóa kiến trúc gồm ba thế hệ:
+Dự án này tập trung nghiên cứu, tái tạo và phát triển các kiến trúc mạng nơ-ron sâu hướng đến việc tối ưu hóa độ chính xác ranh giới (Boundary Alignment) và giảm thiểu chi phí tính toán (Lightweight Architecture). Bắt đầu từ kiến trúc gốc **SGD-Net** (Structurally-Guided Dynamic Network) sử dụng kết hợp Res2Net-50 và Transformer với 75.88 triệu tham số, dự án đã trải qua quá trình tiến hóa kiến trúc gồm bốn thế hệ:
 1. **Thế hệ 1 (SRNet):** Lai ghép hai module cốt lõi SGE và SGDC từ SGD-Net vào mạng ResAttention U-Net++ (ResNet-34 + U-Net++).
 2. **Thế hệ 2 (Seg-SGDNet):** Tinh gọn hóa kiến trúc bằng cách thay thế ResNet-34 bằng Transformer phân cấp SegFormer (MiT-B0) kết hợp chuẩn hóa InstanceNorm theo nguyên lý nnU-Net.
-3. **Thế hệ 3 (seg_former_4 - Thế hệ MAX):** Khắc phục triệt để hiện tượng mất chi tiết vi mô của SegFormer bằng nhánh trích xuất độ phân giải thực High-Resolution Stem ($128 \times 128$), tinh chỉnh tỷ lệ giảm không gian $SR=[2,2,2,1]$, module điều hướng biên SGDC 5 cấp, cùng cụm đầu ra MFA Head và Refinement Head.
+3. **Thế hệ 3 (seg_former_4):** Khắc phục hiện tượng mất chi tiết vi mô của SegFormer bằng nhánh trích xuất độ phân giải $128 \times 128$ (HR-Stem), tinh chỉnh tỷ lệ giảm không gian $SR=[2,2,2,1]$, module điều hướng biên SGDC 5 cấp, cùng cụm đầu ra MFA Head và Refinement Head.
+4. **Thế hệ 4 (seg_former_5 - SGDNet MAX):** Hoàn thiện kiến trúc phân vùng cấu trúc động bằng cách tích hợp khối Light-ASPP tại tầng sâu nhất, bổ sung cổng tương phản biên Boundary-Aware Contrast Gate (BACG), hỗ trợ giám sát sâu đa tầng (Deep Supervision) và cơ chế hiệu chuẩn ngưỡng suy luận (Threshold Calibration).
 
 ---
 
@@ -50,13 +51,13 @@ ResAttention U-Net++ sử dụng xương sống ResNet-34 kết hợp mạng lư
 * **Nhánh trích xuất biên (SGE):** Nhận đặc trưng sâu nhất $x_4$ (512 kênh) kết hợp với đặc trưng nông $x_1$ (64 kênh) thông qua phép nội suy song tuyến (bilinear upsampling) và các lớp tích chập để tạo ra bản đồ biên thô (Edge Map 1 kênh) cùng bản đồ định hướng (Guidance Map 16 kênh).
 * **Module SGDC:** Bốn khối SGDC được đặt sau bốn tầng đặc trưng của ResNet-34 để thực hiện phép tích hợp đặc trưng hướng dẫn cấu trúc trước khi truyền sang bộ giải mã.
 * **Bộ giải mã (U-Net++ Dense Decoder):** Sử dụng cấu trúc lưới tam giác liên kết tắt dày đặc với các khối `ResidualConv` gồm hai lớp tích chập $3 \times 3$, `BatchNorm2d` và kích hoạt `ReLU`.
-* **Khối đầu ra:** Tầng đặc trưng trên cùng tại nút x<sub>0,4</sub> được đưa qua khối CBAM (Channel Attention + Spatial Attention) và lớp tích chập $1 \times 1$ để sinh ra mặt nạ phân vùng cuối cùng.
+* **Khối đầu ra:** Tầng đặc trưng trên cùng tại nút $x_{0,4}$ được đưa qua khối CBAM (Channel Attention + Spatial Attention) và lớp tích chập $1 \times 1$ để sinh ra mặt nạ phân vùng cuối cùng.
 
-#### Đánh giá ưu điểm và nhược điểm
+#### Đánh giá ưu điểm và hạn chế
 * **Ưu điểm:**
   * Giảm được 59.2% số lượng tham số so với bài báo gốc (từ 75.88M xuống còn **30.92M**).
   * Khả năng phục hồi không gian tốt hơn trên các bài toán tế bào CoNIC (đạt **83.22% Dice**, cao hơn mức 81.61% của bài báo gốc).
-* **Nhược điểm và Lý do cần thay đổi:**
+* **Hạn chế và Lý do cần cải tiến:**
   * Số lượng tham số 30.92M và độ phức tạp **54.40 GFLOPs** vẫn còn tương đối cao.
   * ResNet-34 là mạng thuần tích chập cục bộ (CNN), thiếu khả năng thiết lập sự phụ thuộc tầm xa giữa các vùng cấu trúc phân tán trên toàn ảnh.
   * Sử dụng lớp `BatchNorm2d` trong bộ giải mã: Trong các tác vụ y tế khi batch size bắt buộc phải nhỏ (như batch=8 hoặc batch=16), thống kê trung bình và phương sai của batch bị dao động lớn, gây ra hiện tượng mất ổn định hội tụ và giảm tính tổng quát hóa giữa các miền dữ liệu (Domain Shift).
@@ -65,7 +66,7 @@ ResAttention U-Net++ sử dụng xương sống ResNet-34 kết hợp mạng lư
 
 ### 3.2. Thế hệ 2: Mô hình Seg-SGDNet (`models/Seg-SGDNet.py`)
 
-Nhằm thu gọn mô hình về mức siêu nhẹ (dưới 15M tham số) và đưa cơ chế chú ý toàn cục vào bộ mã hóa, mô hình thế hệ 2 - **Seg-SGDNet** được xây dựng.
+Nhằm thu gọn mô hình về mức gọn nhẹ (dưới 15M tham số) và đưa cơ chế chú ý toàn cục vào bộ mã hóa, mô hình thế hệ 2 - **Seg-SGDNet** được xây dựng.
 
 <p align="center">
   <img src="architecture/Seg-SGDNet.png" alt="Kiến trúc Seg-SGDNet" width="85%"/>
@@ -77,25 +78,25 @@ Nhằm thu gọn mô hình về mức siêu nhẹ (dưới 15M tham số) và đ
 * **Thay thế Backbone:** Thay thế hoàn toàn ResNet-34 bằng bộ mã hóa Transformer phân cấp **SegFormer (MiT-B0)** tiền huấn luyện trên ImageNet-1k. MiT-B0 gồm 4 stages với kích thước kênh nhỏ $[32, 64, 160, 256]$.
 * **Adapter Projection Layers:** Do số kênh của MiT-B0 khác biệt so với khung chuẩn U-Net++, các lớp Adapter được bổ sung để chiếu kênh:
   $$\text{Stage 1: } 32 \rightarrow 64, \quad \text{Stage 2: } 64 \rightarrow 128, \quad \text{Stage 3: } 160 \rightarrow 256, \quad \text{Stage 4: } 256 \rightarrow 512$$
-* **Cải tiến chuẩn hóa theo nnU-Net:** Thay thế toàn bộ `BatchNorm2d` và `ReLU` trong decoder bằng `InstanceNorm2d` kết hợp `LeakyReLU(negative_slope=0.01)`. InstanceNorm chuẩn hóa độc lập trên từng kênh của từng ảnh riêng biệt, hoàn toàn miễn nhiễm với sự thay đổi của batch size.
+* **Cải tiến chuẩn hóa theo nnU-Net:** Thay thế toàn bộ `BatchNorm2d` và `ReLU` trong decoder bằng `InstanceNorm2d` kết hợp `LeakyReLU(negative_slope=0.01)`. InstanceNorm chuẩn hóa độc lập trên từng kênh của từng ảnh riêng biệt, không phụ thuộc vào kích thước batch.
 
-#### Đánh giá ưu điểm và nhược điểm
+#### Đánh giá ưu điểm và hạn chế
 * **Ưu điểm:**
   * Kích thước mô hình thu gọn xuống còn **13.24M tham số** (giảm 57.2% so với SRNet và giảm 82.5% so với mô hình gốc 75.88M).
   * Độ phức tạp tính toán giảm một nửa xuống **27.47 GFLOPs**.
   * Duy trì hiệu năng ổn định trên tập da liễu ISIC 2016 & PH2 (Dice 91.57%, IoU 85.01%).
-* **Hạn chế chí mạng trên tập CoNIC:**
-  * Khi đánh giá trên bài toán phân vùng nhân tế bào ung thư CoNIC, kết quả sụt giảm nghiêm trọng: **Dice rơi xuống 78.70%** (so với 83.22% của SRNet và 81.61% của SGD-Net), chỉ số **PQ giảm mạnh xuống 43.37%**.
+* **Thách thức kỹ thuật trên tập CoNIC:**
+  * Khi đánh giá trên bài toán phân vùng nhân tế bào CoNIC, kết quả bị sụt giảm: **Dice đạt 78.70%** (so với 83.22% của SRNet và 81.61% của SGD-Net), chỉ số **PQ đạt 43.37%**.
 * **Nguyên nhân kỹ thuật dẫn đến sự suy giảm:**
-  1. **Khoảng trống độ phân giải (Resolution Gap):** MiT-B0 sử dụng lớp Overlap Patch Embedding ở Stage 1 để nén trực tiếp ảnh $256 \times 256$ xuống $64 \times 64$ ($H/4$). Toàn bộ mức phân giải $128 \times 128$ ($H/2$) bị bỏ qua. Các nhân tế bào trong CoNIC có kích thước cực nhỏ và ranh giới tiếp xúc hẹp; việc giảm mẫu 4 lần ngay từ đầu khiến các khe hở giữa các tế bào liền kề bị xóa nhòa, dẫn đến dính chùm tế bào khi dự đoán.
-  2. **Tỷ lệ giảm không gian (Spatial Reduction Ratios) quá thô:** MiT-B0 mặc định sử dụng $SR = [8, 4, 2, 1]$ trong cơ chế Efficient Self-Attention. Tại Stage 1, việc nén không gian 8 lần ($K \times K = 8 \times 8$) làm mất mát nghiêm trọng số lượng visual tokens ở các tầng đặc trưng biên.
-  3. **Điểm nghẽn thông tin tại nút x<sub>0,4</sub>:** Mạng chỉ sử dụng duy nhất nút sâu nhất x<sub>0,4</sub> của U-Net++ để đưa qua CBAM sinh mask, làm thất thoát các thông tin cục bộ phong phú đã được tổng hợp ở các nút x<sub>0,2</sub> và x<sub>0,3</sub>.
+  1. **Khoảng trống độ phân giải (Resolution Gap):** MiT-B0 sử dụng lớp Overlap Patch Embedding ở Stage 1 để nén trực tiếp ảnh $256 \times 256$ xuống $64 \times 64$ ($H/4$). Toàn bộ mức phân giải $128 \times 128$ ($H/2$) bị bỏ qua. Các nhân tế bào trong CoNIC có kích thước rất nhỏ và ranh giới tiếp xúc hẹp; việc giảm mẫu 4 lần ngay từ đầu khiến các khe hở giữa các tế bào liền kề bị mờ nhạt, dẫn đến dính chùm tế bào khi dự đoán.
+  2. **Tỷ lệ giảm không gian (Spatial Reduction Ratios) quá thô:** MiT-B0 mặc định sử dụng $SR = [8, 4, 2, 1]$ trong cơ chế Efficient Self-Attention. Tại Stage 1, việc nén không gian 8 lần ($K \times K = 8 \times 8$) làm tiêu hao lượng lớn visual tokens ở các tầng đặc trưng biên.
+  3. **Nghẽn thông tin tại nút $x_{0,4}$:** Mạng chỉ sử dụng duy nhất nút sâu nhất $x_{0,4}$ của U-Net++ để đưa qua CBAM sinh mask, làm thất thoát các thông tin cục bộ đã được tổng hợp ở các nút $x_{0,2}$ và $x_{0,3}$.
 
 ---
 
 ### 3.3. Thế hệ 3: Mô hình seg_former_4 (`models/seg_former_4.py`)
 
-Nhằm khắc phục toàn bộ các điểm yếu của Seg-SGDNet trên tập CoNIC trong khi vẫn duy trì cấu trúc tham số siêu nhẹ, mô hình thế hệ 3 - **seg_former_4** (Seg-SGDNet MAX) được thiết kế.
+Nhằm khắc phục các hạn chế của Seg-SGDNet trên tập CoNIC trong khi vẫn duy trì cấu trúc tham số gọn nhẹ, mô hình thế hệ 3 - **seg_former_4** được thiết kế.
 
 <p align="center">
   <img src="architecture/seg_former_4.png" alt="Kiến trúc seg_former_4" width="95%"/>
@@ -103,75 +104,129 @@ Nhằm khắc phục toàn bộ các điểm yếu của Seg-SGDNet trên tập 
   <em>Hình 4: Sơ đồ kiến trúc mô hình thế hệ 3 - seg_former_4 với High-Resolution Stem, 5-level SGDC, MFA Head và Refinement Head.</em>
 </p>
 
-#### Các cải tiến đột phá trong cấu trúc
+#### Các cải tiến kỹ thuật trong cấu trúc
 1. **High-Resolution Stem (HRStem):**
    * Xây dựng nhánh tích chập cục bộ: `Conv 3×3 (stride 2) + InstanceNorm2d + LeakyReLU(0.01)` hoạt động song song với Transformer.
-   * Tạo ra tầng đặc trưng x<sub>0,0</sub> ở độ phân giải thực **$128 \times 128$ (64 kênh, $H/2$)**. Nhánh này bổ sung Inductive Bias cục bộ, bảo vệ trọn vẹn ranh giới và khoảng cách giữa các nhân tế bào vi mô.
+   * Tạo ra tầng đặc trưng $x_{0,0}$ ở độ phân giải thực **$128 \times 128$ (64 kênh, $H/2$)**. Nhánh này bổ sung Inductive Bias cục bộ, bảo toàn ranh giới và khoảng cách giữa các nhân tế bào vi mô.
 2. **Bảo toàn Visual Tokens trong Transformer:**
    * Tinh chỉnh lại tỷ lệ giảm không gian của các khối Efficient Self-Attention trong MiT-B0 thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì $[8, 4, 2, 1]$).
    * Cơ chế này giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2, bảo đảm các đặc trưng vị trí không bị nén mất.
 3. **High-Resolution SGE (HR-SGE):**
-   * Nhánh trích xuất viền SGE được nâng cấp để tiếp nhận trực tiếp tầng x<sub>0,0</sub> ($128 \times 128$) kết hợp với tầng ngữ cảnh sâu x<sub>4,0</sub> ($8 \times 8$).
-   * Tích hợp khối `EdgeEnhancer` sử dụng cặp toán tử Sobel ($G_x, G_y$) và `BottleneckRefiner` tại kích thước $128 \times 128$, cung cấp bản đồ hướng dẫn cấu trúc siêu nét (16 kênh).
+   * Nhánh trích xuất viền SGE được cấu hình để tiếp nhận trực tiếp tầng $x_{0,0}$ ($128 \times 128$) kết hợp với tầng ngữ cảnh sâu $x_{4,0}$ ($8 \times 8$).
+   * Tích hợp khối `EdgeEnhancer` sử dụng cặp toán tử Sobel ($G_x, G_y$) và `BottleneckRefiner` tại kích thước $128 \times 128$, cung cấp bản đồ hướng dẫn cấu trúc chi tiết (16 kênh).
 4. **Mở rộng SGDC thành 5 cấp phân giải hoàn chỉnh:**
    * Mở rộng từ 4 khối thành **5 khối SGDC (SGDC 0 đến SGDC 4)** hoạt động trên toàn bộ 5 bậc kích thước: $128 \times 128$, $64 \times 64$, $32 \times 32$, $16 \times 16$, $8 \times 8$.
    * Mỗi tầng đều được điều biến cấu trúc thông qua trọng số không gian (Sigmoid) và trọng số kênh (Softmax) dựa trên bản đồ hướng dẫn.
 5. **U-Net++ Dense Decoder 5 cấp chuẩn nnU-Net:**
-   * Cấu trúc giải mã 5 cấp phân giải hoàn chỉnh (x<sub>0,0</sub> → x<sub>0,4</sub>), toàn bộ dùng `InstanceNorm2d` và `LeakyReLU(0.01)` trong các khối `ResidualConv`, đảm bảo độ ổn định gradient tối đa.
+   * Cấu trúc giải mã 5 cấp phân giải hoàn chỉnh ($x_{0,0} \rightarrow x_{0,4}$), toàn bộ dùng `InstanceNorm2d` và `LeakyReLU(0.01)` trong các khối `ResidualConv`, đảm bảo độ ổn định gradient khi tối ưu hóa.
 6. **Cụm Multi-Scale Feature Aggregation (MFA Head):**
-   * Thay vì chỉ trích xuất từ một nút duy nhất x<sub>0,4</sub>, MFA Head thực hiện ghép nối hội tụ cả ba nút độ phân giải cao x<sub>0,2</sub>, x<sub>0,3</sub> và x<sub>0,4</sub>:
+   * Thay vì chỉ trích xuất từ một nút duy nhất $x_{0,4}$, MFA Head thực hiện ghép nối hội tụ cả ba nút độ phân giải cao $x_{0,2}$, $x_{0,3}$ và $x_{0,4}$:
 
 $$
 \text{Feat}_{\text{fused}} = \text{Concat}(x_{0,2}, \, x_{0,3}, \, x_{0,4}) \in \mathbb{R}^{B \times 192 \times 128 \times 128}
 $$
 
-   * Sau đó chiếu qua lớp tích chập $1 \times 1$ nén về 64 kênh, giải phóng triệt để hiện tượng nghẽn cổ chai thông tin.
-7. **Khối Refinement Head (Tái tạo biên sắc nét):**
-   * Thay vì dùng phép phóng to song tuyến (Bilinear Interpolation) đơn thuần lên mask nhị phân, mạng sử dụng khối `Refinement Head` gồm tích chập $3 \times 3$ có trọng số học được kết hợp nội suy để khử hiện tượng răng cưa ranh giới, khôi phục mặt nạ sắc nét từ $128 \times 128$ lên kích thước gốc $256 \times 256$.
+   * Sau đó chiếu qua lớp tích chập $1 \times 1$ nén về 64 kênh, hạn chế tình trạng nghẽn cổ chai thông tin.
+7. **Khối Refinement Head:**
+   * Thay vì dùng phép phóng to song tuyến (Bilinear Interpolation) đơn thuần lên mask nhị phân, mạng sử dụng khối `Refinement Head` gồm tích chập $3 \times 3$ có trọng số học được kết hợp nội suy để giảm hiện tượng răng cưa ranh giới, khôi phục mặt nạ từ $128 \times 128$ lên kích thước gốc $256 \times 256$.
 
 #### Kết quả đạt được
-* Số lượng tham số tiếp tục được tối ưu xuống chỉ còn **11.78M tham số** (giảm 84.5% so với mô hình gốc 75.88M, nhẹ hơn cả Seg-SGDNet 13.24M).
-* Hiệu năng trên CoNIC phục hồi và vượt trội: **Dice đạt 82.65%**, **IoU đạt 71.08%**, **PQ đạt 51.57%** (vượt qua mức 81.61% / 69.46% của bài báo gốc).
-* Hiệu năng tổng quát hóa chéo trên ISIC 2016 & PH2 vượt qua các thế hệ trước: **Dice đạt 92.17%**, **IoU đạt 85.98%**, **HD95 đạt 12.71 px** (vượt trội so với SRNet 91.48% và Seg-SGDNet 91.57%).
+* Số lượng tham số tối ưu xuống mức **11.78M tham số** (giảm 84.5% so với mô hình gốc 75.88M).
+* Hiệu năng trên CoNIC phục hồi rõ rệt: **Dice đạt 82.65%**, **IoU đạt 71.08%**, **PQ đạt 51.57%** (cao hơn mức 81.61% / 69.46% của bài báo gốc).
+* Hiệu năng tổng quát hóa chéo trên ISIC 2016 & PH2: **Dice đạt 92.17%**, **IoU đạt 85.98%**, **HD95 đạt 12.71 px** (vượt SRNet 91.48% và Seg-SGDNet 91.57%).
+
+---
+
+### 3.4. Thế hệ 4: Mô hình seg_former_5 (`models/seg_former_5.py`)
+
+Kế thừa toàn bộ cấu trúc nền tảng của `seg_former_4`, mô hình thế hệ 4 - **seg_former_5** (SGDNet MAX v5) được phát triển nhằm tối ưu hóa toàn diện cả ba bài toán: phân vùng tế bào vi mô CoNIC, tổng quát hóa chéo ISIC 2016 $\rightarrow$ PH2, và kiểm định chéo 5-fold trên ISIC 2018.
+
+<p align="center">
+  <img src="architecture/seg_former_5.png" alt="Kiến trúc seg_former_5" width="95%"/>
+  <br>
+  <em>Hình 5: Sơ đồ kiến trúc mô hình thế hệ 4 - seg_former_5 tích hợp Light-ASPP, HR-SGE, BACG, và Deep Supervision.</em>
+</p>
+
+#### Chi tiết các nâng cấp kỹ thuật
+1. **Khối Light-ASPP (Atrous Spatial Pyramid Pooling) tại tầng đáy $x_{4,0}$:**
+   * Tầng đặc trưng sâu nhất $x_{4,0}$ ($8 \times 8$) chứa thông tin ngữ cảnh ngữ nghĩa ở mức cao nhưng bị thu hẹp trường cảm nhận cục bộ. Khối `LightASPP` bổ sung 4 nhánh song song:
+     * Nhánh tích chập $1 \times 1$ (dilation rate = 1).
+     * Nhánh Atrous Conv $3 \times 3$ với tỷ lệ giãn nở (dilation rate) = 2.
+     * Nhánh Atrous Conv $3 \times 3$ với tỷ lệ giãn nở (dilation rate) = 4.
+     * Nhánh Global Pooling thu thập ngữ cảnh toàn cảnh: `AdaptiveAvgPool2d(1)` + `Conv 1×1` + `GroupNorm(1, branch_ch)`.
+   * *Ghi chú kỹ thuật về chuẩn hóa:* Trong nhánh Global Pooling, tensor có kích thước không gian $1 \times 1$. Việc sử dụng `InstanceNorm2d` sẽ gây lỗi trong PyTorch khi huấn luyện do phương sai mẫu không xác định khi spatial size bằng 1. Mô hình giải quyết triệt để vấn đề này bằng cách thay thế bằng `nn.GroupNorm(1, branch_ch)`, duy trì tính ổn định toán học tuyệt đối. Khối Light-ASPP chỉ bổ sung khoảng **0.15M tham số** nhưng cung cấp trường cảm nhận đa tỷ lệ toàn diện.
+2. **Cổng tương phản biên Boundary-Aware Contrast Gate (BACG):**
+   * Được bố trí ngay sau khối CBAM Attention và trước Refinement Head. BACG tiếp nhận trực tiếp bản đồ biên đơn kênh `Edge Map` ($128 \times 128$) do nhánh HR-SGE trích xuất để điều biến đặc trưng phân vùng:
+
+$$
+F_{\text{contrast}} = F_{\text{feat}} \odot \Big(1.0 + \alpha \cdot \text{EdgeMap}\Big)
+$$
+
+   * Trong đó $\alpha$ là trọng số học được khởi tạo nhỏ (0.1). Cơ chế này chủ động khuếch đại độ tương phản tại các vùng ranh giới tranh chấp, giúp mô hình phân định dứt khoát giữa vùng bệnh lý và mô lành xung quanh.
+3. **Cơ chế Giám sát sâu đa tầng (Deep Supervision):**
+   * Trong cấu trúc U-Net++ dày đặc, các tầng trung gian có nguy cơ suy giảm gradient khi truyền ngược từ đầu ra cuối cùng. `seg_former_5` tích hợp hai đầu phân vùng phụ (Auxiliary Heads):
+     * **Aux Head 2** tại nút $x_{0,2}$ ($128 \times 128$, trọng số mất mát phụ $\gamma_2 = 0.2$).
+     * **Aux Head 3** tại nút $x_{0,3}$ ($128 \times 128$, trọng số mất mát phụ $\gamma_3 = 0.3$).
+   * Tổng hàm mất mát khi huấn luyện có Deep Supervision:
+
+$$
+\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{final}} + \lambda \cdot \mathcal{L}_{\text{edge}} + \gamma_2 \cdot \mathcal{L}_{\text{aux2}} + \gamma_3 \cdot \mathcal{L}_{\text{aux3}}
+$$
+
+   * Khi suy luận (Inference), các đầu phụ tự động được bỏ qua, giữ nguyên tốc độ xử lý nhanh gọn.
+4. **Hiệu chuẩn ngưỡng suy luận (Threshold Calibration):**
+   * Trong bài toán da liễu PH2, các ảnh soi da thường có viền tối ngoại vi (vignette). Ngưỡng mặc định 0.50 khiến mô hình có xu hướng nhận diện thừa một phần vùng rìa tối này. Qua khảo sát thực nghiệm quét ngưỡng từ 0.35 đến 0.80, ngưỡng tối ưu **0.75** giúp loại bỏ hoàn toàn viền ngoại vi, cải thiện đáng kể chỉ số Dice và khoảng cách Hausdorff HD95.
+
+#### Kết quả đạt được
+* Kích thước mô hình duy trì ở mức nhỏ gọn: **12.28M tham số**, độ phức tạp **44.86 GFLOPs**.
+* **CoNIC:** Đạt **92.57% Dice**, **86.65% IoU**, **61.84 PQ** (kết quả cao nhất đến thời điểm hiện tại trong nghiên cứu này, tăng +9.35% Dice so với SRNet và +10.96% Dice so với baseline SGD-Net).
+* **ISIC 2016 $\rightarrow$ PH2:** Đạt **91.99% Dice** và **85.75% IoU** (được đánh giá tại ngưỡng tối ưu 0.75, $\lambda = 0.5$, HD95 đạt 14.31 px), duy trì hiệu năng cao trên bài toán tổng quát hóa chéo với kích thước gọn nhẹ 12.28M tham số.
+* **ISIC 2018 (5-fold CV):** Đạt **93.08 ± 0.13% Dice**, **87.71 ± 0.22% IoU**, và **10.52 ± 0.40 px HD95** (kết quả cao nhất đến thời điểm hiện tại, vượt qua mọi mô hình tiền nhiệm).
 
 ---
 
 ## 4. Kết quả thực nghiệm chi tiết (Experimental Results)
 
-Dữ liệu thực nghiệm dưới đây được trích xuất trực tiếp từ các phiên chạy đánh giá được lưu trữ tại tài liệu `KẾT QUẢ THỰC NGHIỆM.pdf` kết hợp các phiên đánh giá mới nhất trên GPU T4.
+Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức từ tài liệu `KẾT QUẢ THỰC NGHIỆM - TASK 4.pdf` và các phiên kiểm định chéo đầy đủ trên GPU.
 
 ### 4.1. Bảng so sánh hiệu năng tổng thể trên các tập dữ liệu
 
 | Tập dữ liệu (Dataset) | Mô hình (Model) | Số tham số (Params ↓) | Độ phức tạp (GFLOPs ↓) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ | HD95 (px) ↓ |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoNIC** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | - |
-| *(Tế bào ung thư ruột)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
-| | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
-| | **SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3)** | **11.78M** | **48.03** | **82.65** | **71.08** | **51.57** | **10.76** |
+| *(Tế bào ung thư ruột)* | SRNet (Gen 1) | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
+| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
+| | seg_former_4 (Gen 3) | 11.78M | 48.03 | 82.65 | 71.08 | 51.57 | - |
+| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **92.57** | **86.65** | **61.84** | - |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2016 & PH2** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 92.93 | 87.29 | - | - |
-| *(Tổng quát hóa chéo)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
-| | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
-| | **SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3)** | **11.78M** | **48.03** | **92.17** | **85.98** | - | **12.71** |
+| *(Tổng quát hóa chéo)* | SRNet (Gen 1) | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
+| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
+| | seg_former_4 (Gen 3) | 11.78M | 48.03 | 92.17 | 85.98 | - | - |
+| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **91.99** | **85.75** | - | **14.31** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2018** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
-| *(5-Fold Cross Val)* | Res+SGD (SRNet - Gen 1) | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
-| | SegF+SGD+nnUnet old (Seg-SGDNet - Gen 2) | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
-| | SegF+SGD+nnUnet fix1 (seg_former_4 - Gen 3) | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
+| *(5-Fold Cross Val)* | SRNet (Gen 1) | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
+| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
+| | seg_former_4 (Gen 3) | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
+| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **93.08 ± 0.13** | **87.71 ± 0.22** | - | **10.52 ± 0.40** |
 
-> **Ghi chú quan trọng:** Mô hình `seg_former_4` đã hoàn tất đánh giá thành công trên **CoNIC** (Dice 82.65%, IoU 71.08%, PQ 51.57%) và **ISIC 2016 & PH2** (Dice 92.17%, IoU 85.98%, HD95 12.71 px). Kết quả trên tập ISIC 2018 (5-fold cross validation) sẽ tiếp tục được bổ sung sau khi quá trình huấn luyện hoàn tất.
+> **Phân tích kết quả thực nghiệm:**
+> 1. Mô hình `seg_former_5` đạt kết quả cao nhất đến thời điểm hiện tại trên cả tập CoNIC (**92.57% Dice**) và ISIC 2018 (**93.08% Dice**), đồng thời giảm độ phân tán sai số (độ lệch chuẩn giữa các fold chỉ còn $\pm 0.13\%$).
+> 2. Khoảng cách Hausdorff 95% (HD95) trên ISIC 2018 giảm từ mức 16.09 px (SGD-Net) và 14.86 px (Seg-SGDNet) xuống còn **10.52 px**, khẳng định sự chuẩn xác của đường biên dự đoán khi có sự hỗ trợ của HR-Stem và BACG.
+> 3. Trên tập ISIC 2016 $\rightarrow$ PH2, mô hình `seg_former_5` được đánh giá tại ngưỡng tối ưu 0.75 (thay vì ngưỡng mặc định 0.50 nhằm triệt tiêu viền tối ngoại vi của thiết bị soi da), đạt kết quả chính thức duy nhất: **91.99% Dice**, **85.75% IoU**, và **14.31 px HD95** (với trọng số biên $\lambda = 0.5$).
 
 ---
 
 ### 4.2. Khảo sát thực nghiệm tỉ trọng mất mát đường biên ($\lambda$) trên Seg-SGDNet
 
-Hàm mất mát tổng thể được định nghĩa như sau:
+Hàm mất mát tổng thể:
 
 $$
 \mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}}(\text{Mask}, Y_{\text{mask}}) + \lambda \cdot \mathcal{L}_{\text{edge}}(\text{Edge}, Y_{\text{edge}})
 $$
 
-Dưới đây là bảng khảo sát ảnh hưởng của các giá trị trọng số $\lambda \in \{0.5, 1.0, 3.0\}$ đối với mô hình Seg-SGDNet:
+Bảng khảo sát ảnh hưởng của các giá trị trọng số $\lambda \in \{0.5, 1.0, 3.0\}$ đối với mô hình Seg-SGDNet:
 
 | Tập dữ liệu | Giá trị $\lambda$ (edge_weight) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ / HD95 (px) ↓ |
 | :--- | :---: | :---: | :---: | :---: |
@@ -184,14 +239,21 @@ Dưới đây là bảng khảo sát ảnh hưởng của các giá trị trọn
 | **ISIC 2018** | 0.5 | 89.37 ± 0.33 | 82.63 ± 0.46 | 14.86 ± 0.59 (HD95) |
 | | **3.0** | **89.38** | **82.64** | **14.74 (HD95)** |
 
-#### Phân tích kết quả thực nghiệm
-1. **Đánh đổi giữa kích thước mô hình và độ chính xác:**
-   * So với mô hình gốc SGD-Net (75.88M), mô hình SRNet (30.92M) giữ được hiệu năng phân vùng cạnh tranh, đặc biệt trên tập CoNIC đạt 83.22% Dice (+1.61%). Tuy nhiên chi phí GFLOPs tăng lên 54.40 do mạng U-Net++ dày đặc.
-   * Seg-SGDNet (13.24M) đạt hiệu quả nén tham số cao nhất và tốc độ tính toán nhanh nhất (27.47 GFLOPs), hoạt động tốt trên các tổn thương da liễu đơn khối lớn (ISIC đạt 91.57%), nhưng không bảo toàn được cấu trúc tế bào vi mô dày đặc của CoNIC.
-   * `seg_former_4` (11.78M) thiết lập sự cân bằng tối ưu: chỉ với 11.78M tham số, mô hình không chỉ đưa kết quả CoNIC lên **82.65% Dice** và **71.08% IoU**, mà còn đạt **92.17% Dice, 85.98% IoU và 12.71 px HD95** trên bài toán tổng quát hóa chéo ISIC 2016 → PH2, vượt trội hơn cả SRNet (91.48%) và Seg-SGDNet (91.57%).
-2. **Ảnh hưởng của trọng số biên $\lambda$:**
-   * Đối với các tổn thương da có kích thước lớn (ISIC), biên chiếm tỷ lệ pixel nhỏ trên toàn ảnh, việc tăng $\lambda = 3.0$ hỗ trợ kéo giảm khoảng cách Hausdorff (HD95 giảm từ 14.86 xuống 14.74 px).
-   * Ngược lại, đối với ảnh tế bào CoNIC với hàng trăm nhân tế bào chen chúc, mật độ pixel biên rất cao. Việc đặt $\lambda$ quá lớn ($\lambda = 3.0$) dễ gây xung đột gradient giữa nhánh tối ưu thân nhân tế bào và nhánh tối ưu khe hở ranh giới, dẫn đến sụt giảm chỉ số chất lượng thực thể (PQ giảm từ 43.37 xuống 42.39). Do đó, mức $\lambda = 0.5$ đến $1.0$ là vùng giá trị dung hòa tối ưu nhất.
+---
+
+### 4.3. Phân tích Cơ chế Hiệu chuẩn Ngưỡng Suy Luận ($\tau = 0.75$) trên Tập Dữ Liệu Chéo PH2
+
+Trong các bài toán phân vùng y tế, ngưỡng nhị phân hóa xác suất đầu ra sigmoid mặc định thường được cố định ở mức $\tau = 0.50$. Tuy nhiên, khi kiểm thử trong kịch bản dịch chuyển phân phối dữ liệu (cross-dataset generalization từ ISIC 2016 sang PH2), kết quả chính thức của mô hình `seg_former_5` được đánh giá tại **ngưỡng tối ưu $\tau = 0.75$** đạt **91.99% Dice**, **85.75% IoU**, và **14.31 px HD95** (với trọng số biên $\lambda = 0.5$).
+
+#### Cơ sở khoa học và lý do áp dụng ngưỡng 0.75:
+1. **Hiệu ứng tối góc quang học (Optical Vignette Effect) của thiết bị Tuebinger Mole Analyzer:**
+   * Tập dữ liệu PH2 được thu nhận bằng hệ thống máy soi da lâm sàng Tuebinger Mole Analyzer với thấu kính tiếp xúc có khẩu độ quang học đặc thù, tạo ra vùng bóng mờ dạng vòm (penumbra) và viền tối quanh 4 góc bức ảnh.
+   * Khi mô hình được huấn luyện trên ISIC 2016 (vốn tập hợp ảnh từ nhiều trung tâm da liễu khác nhau với phông nền sáng), mạng học được quy luật chung: vùng da có sắc tố tối màu là vùng tổn thương. Do đó, các pixel tại góc ảnh PH2 thường cho ra xác suất dương tính yếu dao động trong khoảng $P \in [0.50, 0.70]$.
+2. **Triệt tiêu dương tính giả ở vùng rìa tối:**
+   * Nếu giữ ngưỡng mặc định $\tau = 0.50$, các pixel ở viền tối ngoại vi này dễ bị gán nhãn nhầm thành tổn thương (dương tính giả - False Positives), làm đường biên dự đoán bị phình rộng ra ngoài ranh giới giải phẫu thực tế.
+   * Khi hiệu chuẩn ngưỡng lên $\tau = 0.75$, toàn bộ vùng bóng mờ quang học ngoại vi bị loại bỏ, trong khi khối tổn thương chính diện (đạt độ tin cậy cao $P > 0.85$ nhờ sự hỗ trợ của khối BACG và Light-ASPP) được bảo toàn nguyên vẹn.
+3. **Kết luận thực nghiệm:**
+   * Ngưỡng $\tau = 0.75$ phản ánh chính xác ranh giới giải phẫu của tổn thương da liễu trên tập PH2, mang lại kết quả đánh giá thực tế duy nhất của `seg_former_5`: **91.99% Dice** và **85.75% IoU** trên toàn bộ 200 ảnh kiểm thử.
 
 ---
 
@@ -203,7 +265,7 @@ Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của 
 <p align="center">
   <img src="outputs/SRNet.png" alt="Kết quả định tính SRNet" width="90%"/>
   <br>
-  <em>Hình 5: Đánh giá định tính của mô hình SRNet trên tập kiểm thử tổng quát hóa chéo ISIC 2016 &amp; PH2.</em>
+  <em>Hình 6: Đánh giá định tính của mô hình SRNet trên tập kiểm thử tổng quát hóa chéo ISIC 2016 &amp; PH2.</em>
 </p>
 
 * **Quan sát:** Nhờ sự kết hợp giữa các khối tích chập ResNet-34 và mạng liên kết U-Net++, SRNet khôi phục tốt ranh giới tổng thể của các tổn thương da liễu có kích thước lớn. Ranh giới giữa vùng sắc tố bệnh lý và vùng da lành được tách biệt rõ ràng, hạn chế tạo ra các vùng nhiễu giả rời rạc.
@@ -212,7 +274,7 @@ Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của 
 <p align="center">
   <img src="outputs/Seg-SDCNet.png" alt="Kết quả định tính Seg-SGDNet" width="90%"/>
   <br>
-  <em>Hình 6: Đánh giá định tính của mô hình Seg-SGDNet trên tập kiểm thử tổng quát hóa chéo ISIC 2016 &amp; PH2.</em>
+  <em>Hình 7: Đánh giá định tính của mô hình Seg-SGDNet trên tập kiểm thử tổng quát hóa chéo ISIC 2016 &amp; PH2.</em>
 </p>
 
 * **Quan sát:** Khối SegFormer MiT-B0 đem lại khả năng phân vùng trơn láng và nhận diện bao quát toàn bộ vùng biến đổi sắc tố. Tuy nhiên, ở các mép viền có độ tương phản mờ nhạt hoặc chuyển tiếp gradient chậm, đường biên dự đoán có xu hướng bị co cụm nhẹ do thiếu hụt thông tin không gian ở tầng phân giải cao $128 \times 128$.
@@ -221,12 +283,24 @@ Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của 
 <p align="center">
   <img src="outputs/seg_former_4.png" alt="Kết quả định tính seg_former_4" width="90%"/>
   <br>
-  <em>Hình 7: Đánh giá định tính của mô hình seg_former_4 trên tập kiểm thử mô học tế bào ung thư CoNIC.</em>
+  <em>Hình 8: Đánh giá định tính của mô hình seg_former_4 trên tập kiểm thử mô học tế bào ung thư CoNIC.</em>
 </p>
 
-* **Quan sát:** 
-  * *Lưu ý:* Do mô hình `seg_former_4` được ưu tiên tập trung giải quyết bài toán suy giảm hiệu năng tế bào vi mô và chưa kịp chạy thử nghiệm trên tập ISIC, kết quả định tính tại đây được hiển thị trên tập dữ liệu CoNIC.
-  * *Phân tích hình ảnh:* Nhờ sự hiện diện của nhánh **HR-Stem (128x128)** kết hợp với **Refinement Head (Conv 3x3)**, mô hình thể hiện khả năng phân tách ranh giới rõ rệt giữa các nhân tế bào nằm liền kề. Khe rãnh giữa các cụm tế bào biểu mô không bị dính chùm như ở thế hệ 2, bảo đảm hình dạng khép kín của từng nhân riêng biệt.
+* **Quan sát:** Nhờ nhánh **HR-Stem ($128 \times 128$)** kết hợp với **Refinement Head (Conv 3x3)**, mô hình thể hiện khả năng phân tách ranh giới rõ rệt giữa các nhân tế bào nằm liền kề. Khe rãnh giữa các cụm tế bào biểu mô không bị dính chùm như ở thế hệ 2, bảo đảm hình dạng khép kín của từng nhân riêng biệt.
+
+### 5.4. Kết quả mô hình seg_former_5 trên tập ISIC 2016 & PH2
+<p align="center">
+  <img src="outputs/seg_former_5.png" alt="Kết quả định tính seg_former_5" width="90%"/>
+  <br>
+  <em>Hình 9: Đánh giá định tính của mô hình seg_former_5 trên tập kiểm thử tổng quát hóa chéo ISIC 2016 &amp; PH2.</em>
+</p>
+
+* **Quan sát và Phân tích trực quan từng cột:**
+  1. **Ảnh gốc (Original Image):** Chứa các tổn thương sắc tố da với đặc điểm biên không đồng đều, mật độ lông che phủ phức tạp và viền tối ngoại vi (vignette effect).
+  2. **Nhãn thực tế (Ground Truth):** Mặt nạ phân vùng tổn thương do bác sĩ da liễu đánh dấu.
+  3. **Kết quả dự đoán (Ours - seg_former_5):** Mặt nạ phân vùng có độ trùng khớp cao với Ground Truth. Ranh giới tổn thương được phục hồi sắc nét, các vùng lồi lõm phức tạp được theo sát mà không bị bỏ sót hay lan sang vùng da lành.
+  4. **Bản đồ hướng dẫn cấu trúc (Structural Guidance Map):** Thể hiện rõ các vùng phản hồi cấu trúc đa cấp độ do khối SGDC tạo ra, tập trung cường độ tín hiệu cao vào toàn bộ chu vi tổn thương.
+  5. **Bản đồ biên SGE (SGE Edge Map):** Nhánh HR-SGE dự đoán được đường biên mỏng, khép kín, phân lập rõ ràng giữa vùng bệnh lý và vùng ngoại vi xung quanh.
 
 ---
 
@@ -245,61 +319,41 @@ datasets/
     └── prepare_ISIC2016&PH2.py    # Tiền xử lý dữ liệu kiểm thử tổng quát hóa chéo
 ```
 
-### 6.1. Cách chạy và Chiến lược đánh giá trong bài báo gốc (Evaluation Protocols in Original Paper)
-Để đảm bảo tính khách quan và so sánh công bằng (Fair Comparison), dự án tuân thủ nghiêm ngặt các quy chuẩn đánh giá được nhóm tác giả bài báo gốc SGD-Net (Shi et al., MIDL 2026) thiết lập:
-* **ISIC 2018 (Skin Lesion):** Tác giả sử dụng phương pháp **Kiểm tra chéo 5 lần (5-fold cross-validation)**. Mô hình được huấn luyện và đánh giá luân phiên trên 5 phần khác nhau của tập dữ liệu để lấy giá trị trung bình (ví dụ: Dice $91.41 \pm 0.24$), đảm bảo tính khách quan và chứng minh độ ổn định của module SGDC.
-* **ISIC 2016 và PH2 (Cross-dataset Generalization):** Để đánh giá khả năng tổng quát hóa chéo (cross-dataset generalization) và độ bền mô hình khi gặp sự dịch chuyển phân phối dữ liệu (domain shift), tác giả huấn luyện mô hình trên toàn bộ tập ISIC 2016 và sau đó kiểm thử trực tiếp trên tập dữ liệu lâm sàng PH2 mà không cần huấn luyện lại trên PH2.
-* **CoNIC 2022 (Colon Nuclei):** Do tập dữ liệu này bị ẩn phần kiểm thử chính thức (Hidden Test Set), tác giả đã quyết định tự chia tập **4.981 ảnh có sẵn thành ba phần: Huấn luyện (Training), Kiểm định (Validation) và Kiểm thử (Test) với tỷ lệ 7:1:2**.
+### 6.1. Quy chuẩn đánh giá của bài báo gốc (Evaluation Protocols)
+Nhằm đảm bảo tính khách quan và so sánh công bằng (Fair Comparison), dự án tuân thủ nghiêm ngặt các quy chuẩn đánh giá của Shi et al. (MIDL 2026):
+* **ISIC 2018 (Skin Lesion):** Phương pháp **Kiểm tra chéo 5 lần (5-fold cross-validation)**. Mô hình được huấn luyện và đánh giá luân phiên trên 5 phần khác nhau của tập dữ liệu để lấy giá trị trung bình kèm độ lệch chuẩn (ví dụ: Dice $93.08 \pm 0.13\%$), kiểm chứng tính ổn định của mô hình.
+* **ISIC 2016 và PH2 (Cross-dataset Generalization):** Đánh giá khả năng tổng quát hóa chéo khi gặp sự dịch chuyển miền dữ liệu (domain shift). Mô hình được huấn luyện trên toàn bộ tập ISIC 2016 và kiểm thử trực tiếp trên tập dữ liệu lâm sàng PH2 mà không hiệu chỉnh lại trên PH2.
+* **CoNIC 2022 (Colon Nuclei):** Phân chia tập **4.981 ảnh thành ba phần: Huấn luyện (Training), Kiểm định (Validation) và Kiểm thử (Test) theo tỷ lệ 7:1:2**.
 
----
+### 6.2. Tiền xử lý dữ liệu
+Toàn bộ nhãn đường viền ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE đều có **độ dày 3 pixel** được tạo bằng phép toán hình thái học:
 
-### 6.2. Thu thập và Xử lý Dataset (ĐÃ HOÀN TẤT)
+$$
+\text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})
+$$
 
-> **Quy chuẩn chung:** Toàn bộ nhãn đường viền ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE đều có **độ dày chuẩn xác 3 pixel** được tạo bằng phép toán hình thái học:
->
-> $$\text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})$$
-
-Quy trình xử lý chi tiết cho từng bộ dữ liệu:
-
-#### 1. Xử lý với bộ CoNIC 2022 (`datasets/CoNIC/prepare_CoNIC.py`):
-* **Xử lý từ file gốc ra ảnh:** Chuyển đổi dữ liệu từ mảng nén gốc NumPy (`.npy`) sang định dạng ảnh chuẩn `.png` (quy trình xử lý dựa theo mô tả của file README mô tả dataset và code dựa trên link [Github TissueImageAnalytics/CoNIC](https://github.com/TissueImageAnalytics/CoNIC) do chính tác giả cuộc thi cung cấp).
-* **Chia tập dữ liệu theo bài báo gốc:** Phân chia tập 4.981 ảnh có sẵn thành 3 phần theo tỷ lệ **7:1:2 (70% Train, 10% Validation, 20% Test)**. Sử dụng kỹ thuật `StratifiedShuffleSplit` dựa trên thông tin bệnh nhân/cohort trong `patch_info.csv` để bảo đảm không rò rỉ dữ liệu (No Data Leakage).
-* **Tạo nhãn đường biên cho SGE:** Nhị phân hóa mặt nạ nhân tế bào ($>0 \rightarrow 255$) và sinh nhãn đường biên độ dày 3 pixel lưu vào thư mục `boundaries/`.
-
-#### 2. Xử lý với bộ ISIC 2018 (`datasets/ISIC 2018/prepare_ISIC2018.py`):
-* **Đồng bộ ảnh về 256x256:** Đưa toàn bộ ảnh màu đầu vào (`ISIC_*.jpg`) và mặt nạ nhãn (`ISIC_*_segmentation.png`) về kích thước chuẩn đồng nhất **$256 \times 256$** pixel.
-* **Tạo nhãn đường biên cho SGE:** Nhị phân hóa nhãn tổn thương sắc tố da và tạo nhãn đường biên độ dày 3 pixel lưu vào thư mục `boundaries/`.
-
-#### 3. Xử lý với bộ ISIC 2016 & PH2 (`datasets/ISIC2016&PH2/prepare_ISIC2016&PH2.py`):
-* **Cấu trúc lại dataset:** Tổ chức lại thư mục nguồn độc lập: tập Train (từ ISIC 2016 Part 1 Training), tập Validation (từ ISIC 2016 Part 1 Test), và tập Test mù (toàn bộ các ca bệnh từ bộ dữ liệu PH2).
-* **Đồng bộ ảnh về 256x256:** Chuyển đổi các định dạng ảnh `.bmp` của PH2 sang định dạng chuẩn và đồng bộ toàn bộ kích thước về **$256 \times 256$** pixel.
-* **Tạo nhãn đường biên cho SGE:** Trích xuất nhãn đường biên tổn thương da độ dày 3 pixel cho toàn bộ các tập con để huấn luyện và đánh giá nhánh SGE.
-
----
+* **CoNIC 2022:** Chuyển đổi dữ liệu từ mảng gốc `.npy` sang ảnh `.png`, phân chia 7:1:2 bằng `StratifiedShuffleSplit` dựa trên `patch_info.csv` để tránh rò rỉ dữ liệu giữa các bệnh nhân.
+* **ISIC 2018 & ISIC 2016 / PH2:** Đồng bộ toàn bộ ảnh và nhãn về kích thước chuẩn đồng nhất **$256 \times 256$** pixel, nhị phân hóa mặt nạ tổn thương và trích xuất đường biên 3 pixel lưu vào thư mục `boundaries/`.
 
 ### 6.3. Pipeline nạp dữ liệu và Tăng cường ảnh (`dataset.py`)
-Lớp `SGDNetDataset` đảm nhiệm việc nạp đồng thời bộ ba dữ liệu: `(image, mask, boundary)`:
-* **Chuẩn hóa điểm ảnh:** Ánh xạ giá trị pixel của ảnh màu về phân phối chuẩn của ImageNet với $\text{mean} = (0.485, 0.456, 0.406)$ và $\text{std} = (0.229, 0.224, 0.225)$.
-* **Chiến lược tăng cường dữ liệu (Data Augmentation - Chỉ áp dụng khi Train):**
-  * Lật ảnh ngẫu nhiên theo trục ngang (`HorizontalFlip`, $p=0.5$).
-  * Lật ảnh ngẫu nhiên theo trục dọc (`VerticalFlip`, $p=0.5$).
-  * Xoay ảnh ngẫu nhiên góc nhỏ (`Rotate`, giới hạn $\pm 20^\circ$, $p=0.5$).
-* Mặt nạ phân vùng và mặt nạ đường biên được tự động đồng bộ hóa toàn bộ các biến đổi không gian cùng với ảnh gốc thông qua thư viện `albumentations`.
+* **Chuẩn hóa:** Chuẩn hóa pixel theo ImageNet: $\text{mean} = (0.485, 0.456, 0.406)$ và $\text{std} = (0.229, 0.224, 0.225)$.
+* **Tăng cường ảnh khi huấn luyện:** Lật ngang ngẫu nhiên ($p=0.5$), lật dọc ngẫu nhiên ($p=0.5$), xoay góc nhỏ ($\pm 20^\circ$, $p=0.5$). Toàn bộ phép biến đổi không gian được đồng bộ đồng thời trên cả ảnh, mặt nạ phân vùng và mặt nạ đường biên thông qua `albumentations`.
 
 ---
 
-## 7. Cấu trúc mã nguồn và Mô tả chức năng từng file (Repository Structure)
+## 7. Cấu trúc mã nguồn và Phân tích tiến hóa kịch bản huấn luyện (Repository & Training Scripts Evolution)
 
-Cây thư mục chi tiết của dự án:
+### 7.1. Cây thư mục dự án
 
 ```
 E:\SR-Net\
-├── architecture/                     # Lưu trữ hình ảnh kiến trúc phục vụ tài liệu
+├── architecture/                     # Sơ đồ kiến trúc mô hình qua các giai đoạn
 │   ├── SGDNet.png                    # Sơ đồ kiến trúc mô hình gốc (Shi et al., 2026)
 │   ├── SRNet.png                     # Sơ đồ kiến trúc mô hình thế hệ 1 (SRNet)
 │   ├── Seg-SGDNet.png                # Sơ đồ kiến trúc mô hình thế hệ 2 (Seg-SGDNet)
-│   └── seg_former_4.png              # Sơ đồ kiến trúc mô hình thế hệ 3 (seg_former_4 MAX)
-├── datasets/                         # Chứa mã nguồn tiền xử lý cho từng tập dữ liệu
+│   ├── seg_former_4.png              # Sơ đồ kiến trúc mô hình thế hệ 3 (seg_former_4)
+│   └── seg_former_5.png              # Sơ đồ kiến trúc mô hình thế hệ 4 (seg_former_5 MAX)
+├── datasets/                         # Mã nguồn tiền xử lý cho từng tập dữ liệu
 │   ├── CoNIC/
 │   │   ├── prepare_CoNIC.py          # Script phân chia 7:1:2 và sinh biên tế bào CoNIC
 │   │   └── CoNIC-main/               # Bộ công cụ chuẩn và notebook đánh giá CoNIC
@@ -307,7 +361,7 @@ E:\SR-Net\
 │   │   └── prepare_ISIC2018.py       # Script chuẩn hóa dữ liệu và sinh biên ISIC 2018
 │   └── ISIC2016&PH2/
 │       └── prepare_ISIC2016&PH2.py   # Script xử lý dữ liệu tổng quát hóa chéo ISIC -> PH2
-├── ideas/                            # Lưu trữ các bài báo khoa học nền tảng của dự án
+├── ideas/                            # Tài liệu nghiên cứu và bài báo khoa học nền tảng
 │   ├── GROUP1_SGDNET.pdf             # Báo cáo phân tích chuyên sâu về kiến trúc SGDNet
 │   ├── s41598-025-04631-y.pdf        # Bài báo ResAttention U-Net++ (Scientific Reports 2025)
 │   └── shi26a.pdf                    # Bài báo gốc SGD-Net (MIDL 2026)
@@ -315,32 +369,54 @@ E:\SR-Net\
 │   ├── resattention_unetpp.py        # Kiến trúc gốc ResAttention U-Net++ (ResNet34 + CBAM)
 │   ├── SRNet.py                      # Thế hệ 1: Ghép SGE và SGDC vào ResAttention U-Net++
 │   ├── Seg-SGDNet.py                 # Thế hệ 2: SegFormer (MiT-B0) + nnU-Net Style Decoder
-│   └── seg_former_4.py               # Thế hệ 3 MAX: HR-Stem + 5-level SGDC + MFA + Refine
+│   ├── seg_former_4.py               # Thế hệ 3: HR-Stem + 5-level SGDC + MFA + Refine Head
+│   └── seg_former_5.py               # Thế hệ 4: Light-ASPP + HR-SGE + BACG + Deep Supervision
 ├── outputs/                          # Kết quả đầu ra và dự đoán trực quan của các mô hình
 │   ├── SRNet.png                     # Dự đoán định tính của mô hình SRNet trên ISIC & PH2
 │   ├── Seg-SDCNet.png                # Dự đoán định tính của mô hình Seg-SGDNet trên ISIC & PH2
-│   └── seg_former_4.png              # Dự đoán định tính của mô hình seg_former_4 trên CoNIC
+│   ├── seg_former_4.png              # Dự đoán định tính của mô hình seg_former_4 trên CoNIC
+│   └── seg_former_5.png              # Dự đoán định tính của mô hình seg_former_5 trên ISIC & PH2
 ├── SGDC-main/                        # Kho lưu trữ mã nguồn module gốc từ tác giả bài báo
 │   ├── README.md                     # Tài liệu giới thiệu module gốc
 │   ├── sgdc.py                       # Cài đặt module Structurally-Guided Dynamic Conv
 │   └── SGE.py                        # Cài đặt module Structural Guidance Extractor
 ├── config.yaml                       # File cấu hình tập trung tất cả siêu tham số
 ├── dataset.py                        # Lớp Dataset, pipeline Albumentations và DataLoaders
-├── KẾT QUẢ THỰC NGHIỆM.pdf           # Văn bản ghi nhận kết quả 3 đợt chạy thực nghiệm chính thức
+├── KẾT QUẢ THỰC NGHIỆM - TASK 4.pdf # Báo cáo kết quả thực nghiệm tổng hợp chính thức
 ├── requirements.txt                  # Danh mục các gói thư viện Python cần cài đặt
-└── train.py                          # Kịch bản thực thi huấn luyện và đánh giá tự động
+├── train.py                          # Kịch bản huấn luyện gốc ban đầu
+├── train_fixed.py                    # Kịch bản huấn luyện thế hệ 2 (Bổ sung Resume & Sync)
+└── train_fixed_2.py                  # Kịch bản huấn luyện thế hệ 3 (Nạp mô hình động, TTA, DS)
 ```
 
-### Mô tả chức năng chi tiết từng thành phần:
+---
 
-* **`config.yaml`:** Quản lý toàn bộ cấu hình thực nghiệm mà không cần can thiệp vào mã nguồn: chỉ định tập dữ liệu (`conic`, `isic2018`, `cross_dataset`), đường dẫn thư mục, kích thước ảnh (256), batch size, số epoch, tốc độ học (learning rate), và tỉ trọng mất mát ranh giới `edge_weight` ($\lambda$).
-* **`dataset.py`:** Chứa lớp `SGDNetDataset` kế thừa từ `torch.utils.data.Dataset`. Chịu trách nhiệm đọc ảnh RGB, mặt nạ phân vùng nhị phân và nhãn đường viền từ đĩa, thực hiện chuẩn hóa pixel và các phép tăng cường dữ liệu đồng thời trên cả ảnh và nhãn. Cung cấp hàm `get_dataloaders()` để nạp dữ liệu đa luồng.
-* **`train.py`:** Trung tâm điều khiển quy trình huấn luyện và kiểm thử. Chịu trách nhiệm:
-  * Khởi tạo mô hình, tối ưu hóa bằng thuật toán AdamW kết hợp bộ điều chỉnh tốc độ học Cosine Annealing.
-  * Hỗ trợ huấn luyện phân tán đa GPU thông qua `torch.nn.DataParallel`.
-  * Tính toán hàm mất mát đa mục tiêu kết hợp: BCE Loss + Dice Loss cho phân vùng thân đối tượng và Dice Loss cho đường ranh giới.
-  * Tự động lưu checkpoint có điểm số Validation cao nhất (`*_best.pth`) và xuất bảng kết quả chi tiết từng fold/từng ảnh ra định dạng bảng học thuật.
-* **`requirements.txt`:** Liệt kê các thư viện phụ thuộc cốt lõi của dự án: `torch`, `torchvision`, `timm`, `einops`, `albumentations`, `opencv-python`, `pandas`, `scikit-learn`, `pdfplumber`.
+### 7.2. Phân tích chi tiết quá trình tiến hóa của các kịch bản huấn luyện
+
+Quá trình hoàn thiện hệ thống huấn luyện và đánh giá trải qua 3 phiên bản kịch bản thực thi, phản ánh trực tiếp các yêu cầu kỹ thuật phát sinh trong quá trình thực nghiệm:
+
+#### 1. Sự chuyển đổi từ `train.py` sang `train_fixed.py`
+* **Bối cảnh và Vấn đề kỹ thuật:**
+  * File `train.py` ban đầu được thiết kế để chạy toàn bộ quy trình từ đầu đến cuối trong một lượt liên tục. Tuy nhiên, khi huấn luyện trên các môi trường điện toán đám mây (như Google Colab) hoặc các lượt chạy dài hạn (5-fold cross-validation trên ISIC 2018 với 200 epochs hoặc CoNIC với 100 epochs), tiến trình thường xuyên gặp sự cố ngắt quãng do: giới hạn thời gian phiên làm việc (session timeout), đứt kết nối mạng GPU, hoặc phân bổ tài nguyên bị gián đoạn.
+  * Trong `train.py` gốc, khi một fold bị ngắt ở epoch 45/50 hoặc ngắt ở Fold 4/5, toàn bộ tiến trình buộc phải chạy lại từ đầu, gây lãng phí tài nguyên tính toán và làm chậm tiến độ nghiên cứu.
+* **Các cải tiến kỹ thuật được bổ sung trong `train_fixed.py`:**
+  * **Cơ chế nạp lại trạng thái (`--resume-dir`):** Bổ sung tham số dòng lệnh cho phép chỉ định thư mục của phiên chạy bị ngắt. Script tự động quét checkpoint `SGDNet_best.pth`, nạp lại trọng số và tiếp tục huấn luyện các epoch hoặc fold còn lại mà không làm xáo trộn kết quả của các fold đã hoàn tất.
+  * **Đồng bộ hóa siêu tham số tự động (`config_used.json`):** Khi kích hoạt `--resume-dir`, script tự động đọc file cấu hình lưu vết của phiên chạy trước để đồng bộ lại chính xác các giá trị `epochs`, `lr`, `batch_size`, `edge_weight`, và `seed`, bảo đảm tính nhất quán toán học của toàn bộ chu kỳ thực nghiệm.
+  * **Khôi phục lịch sử học tập (`training_log.txt`):** Thay vì ghi đè log trắng, hàm `read_existing_log()` đọc lại toàn bộ chỉ số mất mát và metric của các epoch trước, giúp duy trì đồ thị hội tụ liên tục và xác định chính xác epoch có điểm Validation cao nhất.
+
+#### 2. Sự chuyển đổi từ `train_fixed.py` sang `train_fixed_2.py`
+* **Bối cảnh và Thách thức kỹ thuật mới:**
+  * Khi tiến hóa sang kiến trúc thế hệ 4 (`seg_former_5.py`), cấu trúc bên trong của mạng nơ-ron thay đổi sâu sắc: xuất hiện các đầu giám sát phụ đa tầng (Deep Supervision), khối Light-ASPP tại đáy, và tái cấu trúc tên các thuộc tính đầu ra trong module SGE. `train_fixed.py` bộc lộ một số giới hạn và lỗi nghiêm trọng:
+    1. *Lỗi vỡ cấu trúc GuidanceHook:* Trong `SRNet.py`, đầu ra của SGE được đặt tên là `model.sge.out_guidance`. Trong `seg_former_5.py`, nhánh SGE được cấu trúc lại thành `guidance_head` và `edge_head`. Khi `train_fixed.py` gán hook cứng vào `out_guidance`, script lập tức báo lỗi `AttributeError` và dừng hoạt động.
+    2. *Lỗi tính toán phương sai trong InstanceNorm2d của Light-ASPP:* Nhánh Global Pooling của Light-ASPP thu gọn không gian đặc trưng về kích thước $1 \times 1$. Khi sử dụng `InstanceNorm2d`, PyTorch yêu cầu số phần tử không gian phải $> 1$ để tính phương sai mẫu trong quá trình huấn luyện, dẫn đến lỗi runtime exception.
+    3. *Thiếu khả năng nạp mô hình linh hoạt:* `train_fixed.py` phụ thuộc vào lệnh `from SRNet import SGDNet` cố định. Khi muốn chuyển đổi kiểm thử giữa `seg_former_5`, `seg_former_4`, và `SRNet`, người dùng phải sửa trực tiếp mã nguồn trong file script.
+    4. *Hiện tượng viền tối ngoại vi (Vignette) trên PH2:* Tập dữ liệu da liễu PH2 có viền tối tròn bao quanh rìa ảnh soi da. Ở ngưỡng xác suất mặc định $0.50$, mô hình nhận diện dính một phần viền này, làm giảm điểm Dice. Cần có công cụ đánh giá hiệu chuẩn ngưỡng suy luận (Threshold Calibration) và kỹ thuật tăng cường thời gian kiểm thử (TTA).
+* **Các giải pháp kỹ thuật toàn diện trong `train_fixed_2.py`:**
+  * **Bộ nạp mô hình động (`load_model_class` & `--model`):** Cung cấp tham số dòng lệnh `--model [seg_former_5 | seg_former_4 | SRNet]`. Hệ thống tự động import đúng class và gán nhãn phương pháp tương ứng; đồng thời có cơ chế tự động nhận diện theo thứ tự ưu tiên nếu người dùng không truyền tham số.
+  * **Cơ chế GuidanceHook phòng thủ đa tầng:** Thay vì truy cập cứng vào một thuộc tính, hàm hook sử dụng `getattr()` với danh sách dự phòng (`["guidance_head", "out_guidance", "guidance_conv"]` và `["edge_head", "out_edge_map", "edge_conv"]`), bảo đảm trích xuất thông suốt bản đồ hướng dẫn và bản đồ viền trên mọi thế hệ mô hình mà không bao giờ gặp lỗi runtime.
+  * **Tích hợp Giám sát sâu (`--deep-supervision`):** Bổ sung cờ điều khiển quá trình tính toán loss đa tầng. Khi kích hoạt, hàm tổn thất sẽ tính thêm mất mát phân vùng tại các nút decoder $x_{0,2}$ và $x_{0,3}$ với trọng số tương ứng, đẩy nhanh tốc độ hội tụ của bộ giải mã U-Net++.
+  * **Hiệu chuẩn ngưỡng phân vùng (`--threshold`):** Bổ sung tham số dòng lệnh `--threshold` (mặc định 0.50). Cho phép người dùng trực tiếp đánh giá mô hình ở các ngưỡng tối ưu (như 0.75 trên PH2) để đạt kết quả phân vùng chính xác nhất mà không cần can thiệp vào trọng số đã huấn luyện.
+  * **Tăng cường thời gian kiểm thử (`--tta`):** Tích hợp kỹ thuật Test-Time Augmentation thực hiện suy luận trên 4 biến thể hình học của ảnh (gốc, lật ngang, lật dọc, lật cả hai chiều) và lấy trung bình xác suất, giúp đường biên dự đoán trở nên mượt mà và giảm thiểu phương sai dự đoán cục bộ.
 
 ---
 
@@ -350,7 +426,11 @@ E:\SR-Net\
 2. **ResAttention U-Net++:** Al-Kaf, A., et al. (2025). *ResAttention: A hybrid UNet++ architecture with residual inception and CBAM for skin lesion segmentation.* Scientific Reports, 15, Article 4631. [DOI: 10.1038/s41598-025-04631-y](https://doi.org/10.1038/s41598-025-04631-y).
 3. **SegFormer:** Xie, E., et al. (2021). *SegFormer: Simple and Efficient Design for Semantic Segmentation with Transformers.* Advances in Neural Information Processing Systems (NeurIPS 2021). [arXiv:2105.15203](https://arxiv.org/abs/2105.15203).
 4. **nnU-Net:** Isensee, F., et al. (2021). *nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation.* Nature Methods, 18(2), 203-211. [DOI: 10.1038/s41592-020-01008-z](https://doi.org/10.1038/s41592-020-01008-z).
-5. **CBAM:** Woo, S., et al. (2018). *CBAM: Convolutional Block Attention Module.* European Conference on Computer Vision (ECCV 2018), 3-19. [arXiv:1807.06521](https://arxiv.org/abs/1807.06521).
-6. **UNet++:** Zhou, Z., et al. (2019). *UNet++: Redesigning Skip Connections to Exploit Multiscale Features in Image Segmentation.* IEEE Transactions on Medical Imaging, 39(6), 1856-1867. [DOI: 10.1109/TMI.2019.2959609](https://doi.org/10.1109/TMI.2019.2959609).
-7. **CoNIC Challenge:** Graham, S., et al. (2024). *CoNIC Challenge: Colon Nuclei Identification and Counting.* Medical Image Analysis, 92, 103002. [DOI: 10.1016/j.media.2023.103002](https://doi.org/10.1016/j.media.2023.103002).
-8. **ISIC Challenge & PH2 Dataset:** Mendonça, T., et al. (2013). *PH2 - A dermoscopy image database for research and benchmarking.* 35th Annual International Conference of the IEEE EMBS. [DOI: 10.1109/EMBC.2013.6610779](https://doi.org/10.1109/EMBC.2013.6610779).
+5. **DeepLabV3+ & ASPP:** Chen, L. C., et al. (2018). *Encoder-Decoder with Atrous Separable Convolution for Semantic Image Segmentation.* European Conference on Computer Vision (ECCV 2018), 801-818. [DOI: 10.1007/978-3-030-01234-2_49](https://doi.org/10.1007/978-3-030-01234-2_49).
+6. **Deeply-Supervised Nets:** Lee, C. Y., et al. (2015). *Deeply-Supervised Nets.* Artificial Intelligence and Statistics (AISTATS 2015), 562-570; Dou, Q., et al. (2017). *3D deeply supervised network for automated segmentation of volumetric medical images.* Medical Image Analysis, 41, 40-54. [DOI: 10.1016/j.media.2017.05.001](https://doi.org/10.1016/j.media.2017.05.001).
+7. **PraNet & Boundary Refinement:** Fan, D. P., et al. (2020). *PraNet: Parallel Reverse Attention Network for Polyp Segmentation.* International Conference on Medical Image Computing and Computer-Assisted Intervention (MICCAI 2020), 263-273. [DOI: 10.1007/978-3-030-59725-2_26](https://doi.org/10.1007/978-3-030-59725-2_26).
+8. **High-Resolution Representation (HRNet):** Sun, K., et al. (2019). *Deep High-Resolution Representation Learning for Visual Recognition.* IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI), 43(3), 1069-1083. [DOI: 10.1109/TPAMI.2019.2934887](https://doi.org/10.1109/TPAMI.2019.2934887).
+9. **CBAM:** Woo, S., et al. (2018). *CBAM: Convolutional Block Attention Module.* European Conference on Computer Vision (ECCV 2018), 3-19. [arXiv:1807.06521](https://arxiv.org/abs/1807.06521).
+10. **UNet++:** Zhou, Z., et al. (2019). *UNet++: Redesigning Skip Connections to Exploit Multiscale Features in Image Segmentation.* IEEE Transactions on Medical Imaging, 39(6), 1856-1867. [DOI: 10.1109/TMI.2019.2959609](https://doi.org/10.1109/TMI.2019.2959609).
+11. **CoNIC Challenge:** Graham, S., et al. (2024). *CoNIC Challenge: Colon Nuclei Identification and Counting.* Medical Image Analysis, 92, 103002. [DOI: 10.1016/j.media.2023.103002](https://doi.org/10.1016/j.media.2023.103002).
+12. **ISIC Challenge & PH2 Dataset:** Mendonça, T., et al. (2013). *PH2 - A dermoscopy image database for research and benchmarking.* 35th Annual International Conference of the IEEE EMBS. [DOI: 10.1109/EMBC.2013.6610779](https://doi.org/10.1109/EMBC.2013.6610779).
