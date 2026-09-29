@@ -4,11 +4,11 @@
 
 Phân vùng ảnh y tế (Medical Image Segmentation) đóng vai trò then chốt trong chẩn đoán hỗ trợ máy tính (CAD), từ phát hiện tổn thương ung thư da (Skin Lesion) đến phân định và đếm nhân tế bào ung thư biểu mô đại trực tràng (Colon Nuclei). Trong các cấu trúc mô bệnh học và da liễu, ranh giới giữa các thực thể y tế thường có độ tương phản thấp, bị nhiễu do tạo tác hình ảnh hoặc các tế bào nằm chen chúc tiếp xúc trực tiếp với nhau.
 
-Dự án này tập trung nghiên cứu, tái tạo và phát triển các kiến trúc mạng nơ-ron sâu hướng đến việc tối ưu hóa độ chính xác ranh giới (Boundary Alignment) và giảm thiểu chi phí tính toán (Lightweight Architecture). Bắt đầu từ kiến trúc gốc **SGD-Net** (Structurally-Guided Dynamic Network) sử dụng kết hợp Res2Net-50 và Transformer với 75.88 triệu tham số, dự án đã trải qua quá trình tiến hóa kiến trúc gồm bốn thế hệ:
-1. **Thế hệ 1 (SRNet):** Lai ghép hai module cốt lõi SGE và SGDC từ SGD-Net vào mạng ResAttention U-Net++ (ResNet-34 + U-Net++).
-2. **Thế hệ 2 (Seg-SGDNet):** Tinh gọn hóa kiến trúc bằng cách thay thế ResNet-34 bằng Transformer phân cấp SegFormer (MiT-B0) kết hợp chuẩn hóa InstanceNorm theo nguyên lý nnU-Net.
-3. **Thế hệ 3 (seg_former_4):** Khắc phục hiện tượng mất chi tiết vi mô của SegFormer bằng nhánh trích xuất độ phân giải $128 \times 128$ (HR-Stem), tinh chỉnh tỷ lệ giảm không gian $SR=[2,2,2,1]$, module điều hướng biên SGDC 5 cấp, cùng cụm đầu ra MFA Head và Refinement Head.
-4. **Thế hệ 4 (seg_former_5 - SGDNet MAX):** Hoàn thiện kiến trúc phân vùng cấu trúc động bằng cách tích hợp khối Light-ASPP tại tầng sâu nhất, bổ sung cổng tương phản biên Boundary-Aware Contrast Gate (BACG), hỗ trợ giám sát sâu đa tầng (Deep Supervision) và cơ chế hiệu chuẩn ngưỡng suy luận (Threshold Calibration).
+Dự án này tập trung nghiên cứu, tái tạo và phát triển các kiến trúc mạng nơ-ron sâu hướng đến việc tối ưu hóa độ chính xác ranh giới (Boundary Alignment) và giảm thiểu chi phí tính toán (Lightweight Architecture). Bắt đầu từ kiến trúc gốc **SGD-Net** (Structurally-Guided Dynamic Network) sử dụng kết hợp Res2Net-50 và Transformer với 75.88 triệu tham số, dự án đã trải qua quá trình tiến hóa kiến trúc gồm bốn phiên bản cải tiến:
+1. **Phiên bản cải tiến 1 (SRNet):** Lai ghép hai module cốt lõi SGE và SGDC từ SGD-Net vào mạng ResAttention U-Net++ (ResNet-34 + U-Net++).
+2. **Phiên bản cải tiến 2 (Seg-SGDNet):** Tinh gọn hóa kiến trúc bằng cách thay thế ResNet-34 bằng Transformer phân cấp SegFormer (MiT-B0) kết hợp chuẩn hóa InstanceNorm theo nguyên lý nnU-Net.
+3. **Phiên bản cải tiến 3 (seg_former_4):** Khắc phục hiện tượng mất chi tiết vi mô của SegFormer bằng nhánh trích xuất độ phân giải $128 \times 128$ (HR-Stem), tinh chỉnh tỷ lệ giảm không gian $SR=[2,2,2,1]$, module điều hướng biên SGDC 5 cấp, cùng cụm đầu ra MFA Head và Refinement Head.
+4. **Phiên bản cải tiến 4 (seg_former_5):** Hoàn thiện kiến trúc phân vùng cấu trúc động bằng cách tích hợp khối Light-ASPP tại tầng sâu nhất, bổ sung cổng tương phản biên Boundary-Aware Contrast Gate (BACG), hỗ trợ giám sát sâu đa tầng (Deep Supervision) và cơ chế hiệu chuẩn ngưỡng suy luận (Threshold Calibration).
 
 ---
 
@@ -36,14 +36,14 @@ ResAttention U-Net++ sử dụng xương sống ResNet-34 kết hợp mạng lư
 
 ---
 
-## 3. Quá trình tiến hóa kiến trúc qua các thế hệ (Model Evolution)
+## 3. Quá trình tiến hóa kiến trúc qua các phiên bản cải tiến (Model Evolution)
 
-### 3.1. Thế hệ 1: Mô hình SRNet (`models/SRNet.py`)
+### 3.1. Phiên bản cải tiến 1: Mô hình SRNet (`models/SRNet.py`)
 
 <p align="center">
   <img src="architecture/SRNet.png" alt="Kiến trúc SRNet" width="85%"/>
   <br>
-  <em>Hình 2: Sơ đồ kiến trúc mô hình thế hệ 1 - SRNet (ResNet-34 + SGE + SGDC + U-Net++).</em>
+  <em>Hình 2: Sơ đồ kiến trúc mô hình phiên bản cải tiến 1 - SRNet (ResNet-34 + SGE + SGDC + U-Net++).</em>
 </p>
 
 #### Chi tiết cấu trúc
@@ -64,14 +64,14 @@ ResAttention U-Net++ sử dụng xương sống ResNet-34 kết hợp mạng lư
 
 ---
 
-### 3.2. Thế hệ 2: Mô hình Seg-SGDNet (`models/Seg-SGDNet.py`)
+### 3.2. Phiên bản cải tiến 2: Mô hình Seg-SGDNet (`models/Seg-SGDNet.py`)
 
-Nhằm thu gọn mô hình về mức gọn nhẹ (dưới 15M tham số) và đưa cơ chế chú ý toàn cục vào bộ mã hóa, mô hình thế hệ 2 - **Seg-SGDNet** được xây dựng.
+Nhằm thu gọn mô hình về mức gọn nhẹ (dưới 15M tham số) và đưa cơ chế chú ý toàn cục vào bộ mã hóa, mô hình phiên bản cải tiến 2 - **Seg-SGDNet** được xây dựng.
 
 <p align="center">
   <img src="architecture/Seg-SGDNet.png" alt="Kiến trúc Seg-SGDNet" width="85%"/>
   <br>
-  <em>Hình 3: Sơ đồ kiến trúc mô hình thế hệ 2 - Seg-SGDNet (MiT-B0 + SGDC + nnU-Net Style Decoder).</em>
+  <em>Hình 3: Sơ đồ kiến trúc mô hình phiên bản cải tiến 2 - Seg-SGDNet (MiT-B0 + SGDC + nnU-Net Style Decoder).</em>
 </p>
 
 #### Chi tiết thay đổi và cấu trúc
@@ -94,14 +94,14 @@ Nhằm thu gọn mô hình về mức gọn nhẹ (dưới 15M tham số) và đ
 
 ---
 
-### 3.3. Thế hệ 3: Mô hình seg_former_4 (`models/seg_former_4.py`)
+### 3.3. Phiên bản cải tiến 3: Mô hình seg_former_4 (`models/seg_former_4.py`)
 
-Nhằm khắc phục các hạn chế của Seg-SGDNet trên tập CoNIC trong khi vẫn duy trì cấu trúc tham số gọn nhẹ, mô hình thế hệ 3 - **seg_former_4** được thiết kế.
+Nhằm khắc phục các hạn chế của Seg-SGDNet trên tập CoNIC trong khi vẫn duy trì cấu trúc tham số gọn nhẹ, mô hình phiên bản cải tiến 3 - **seg_former_4** được thiết kế.
 
 <p align="center">
   <img src="architecture/seg_former_4.png" alt="Kiến trúc seg_former_4" width="95%"/>
   <br>
-  <em>Hình 4: Sơ đồ kiến trúc mô hình thế hệ 3 - seg_former_4 với High-Resolution Stem, 5-level SGDC, MFA Head và Refinement Head.</em>
+  <em>Hình 4: Sơ đồ kiến trúc mô hình phiên bản cải tiến 3 - seg_former_4 với High-Resolution Stem, 5-level SGDC, MFA Head và Refinement Head.</em>
 </p>
 
 #### Các cải tiến kỹ thuật trong cấu trúc
@@ -137,14 +137,14 @@ $$
 
 ---
 
-### 3.4. Thế hệ 4: Mô hình seg_former_5 (`models/seg_former_5.py`)
+### 3.4. Phiên bản cải tiến 4: Mô hình seg_former_5 (`models/seg_former_5.py`)
 
-Kế thừa toàn bộ cấu trúc nền tảng của `seg_former_4`, mô hình thế hệ 4 - **seg_former_5** (SGDNet MAX v5) được phát triển nhằm tối ưu hóa toàn diện cả ba bài toán: phân vùng tế bào vi mô CoNIC, tổng quát hóa chéo ISIC 2016 $\rightarrow$ PH2, và kiểm định chéo 5-fold trên ISIC 2018.
+Kế thừa toàn bộ cấu trúc nền tảng của `seg_former_4`, mô hình phiên bản cải tiến 4 - **seg_former_5** được phát triển nhằm tối ưu hóa toàn diện cả ba bài toán: phân vùng tế bào vi mô CoNIC, tổng quát hóa chéo ISIC 2016 $\rightarrow$ PH2, và kiểm định chéo 5-fold trên ISIC 2018.
 
 <p align="center">
   <img src="architecture/seg_former_5.png" alt="Kiến trúc seg_former_5" width="95%"/>
   <br>
-  <em>Hình 5: Sơ đồ kiến trúc mô hình thế hệ 4 - seg_former_5 tích hợp Light-ASPP, HR-SGE, BACG, và Deep Supervision.</em>
+  <em>Hình 5: Sơ đồ kiến trúc mô hình phiên bản cải tiến 4 - seg_former_5 tích hợp Light-ASPP, HR-SGE, BACG, và Deep Supervision.</em>
 </p>
 
 #### Chi tiết các nâng cấp kỹ thuật
@@ -191,25 +191,25 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức t�
 
 ### 4.1. Bảng so sánh hiệu năng tổng thể trên các tập dữ liệu
 
-| Tập dữ liệu (Dataset) | Mô hình (Model) | Số tham số (Params ↓) | Độ phức tạp (GFLOPs ↓) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ | HD95 (px) ↓ |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoNIC** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | - |
-| *(Tế bào ung thư ruột)* | SRNet (Gen 1) | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
-| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
-| | seg_former_4 (Gen 3) | 11.78M | 48.03 | 82.65 | 71.08 | 51.57 | - |
-| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **92.57** | **86.65** | **61.84** | - |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 92.93 | 87.29 | - | - |
-| *(Tổng quát hóa chéo)* | SRNet (Gen 1) | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
-| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
-| | seg_former_4 (Gen 3) | 11.78M | 48.03 | 92.17 | 85.98 | - | - |
-| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **91.99** | **85.75** | - | **14.31** |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2018** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
-| *(5-Fold Cross Val)* | SRNet (Gen 1) | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
-| | Seg-SGDNet (Gen 2) | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
-| | seg_former_4 (Gen 3) | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
-| | **seg_former_5 (Gen 4 - Đề xuất)** | **12.28M** | **44.86** | **93.08 ± 0.13** | **87.71 ± 0.22** | - | **10.52 ± 0.40** |
+| Tập dữ liệu (Dataset) | Mô hình (Model)         | Số tham số (Params ↓) | Độ phức tạp (GFLOPs ↓) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ | HD95 (px) ↓ |
+| :--- |:------------------------| :---: | :---: | :---: | :---: | :---: | :---: |
+| **CoNIC** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | - |
+| *(Tế bào ung thư ruột)* | SRNet                   | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
+| | Seg-SGDNet              | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
+| | seg_former_4            | 11.78M | 48.03 | 82.65 | 71.08 | 51.57 | - |
+| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **92.57** | **86.65** | **61.84** | - |
+| :--- | :---                    | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 92.93 | 87.29 | - | - |
+| *(Tổng quát hóa chéo)* | SRNet                   | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
+| | Seg-SGDNet              | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
+| | seg_former_4            | 11.78M | 48.03 | 92.17 | 85.98 | - | - |
+| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **91.99** | **85.75** | - | **14.31** |
+| :--- | :---                    | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ISIC 2018** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
+| *(5-Fold Cross Val)* | SRNe                    | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
+| | Seg-SGDNet              | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
+| | seg_former_4            | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
+| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **93.08 ± 0.13** | **87.71 ± 0.22** | - | **10.52 ± 0.40** |
 
 > **Phân tích kết quả thực nghiệm:**
 > 1. Mô hình `seg_former_5` đạt kết quả cao nhất đến thời điểm hiện tại trên cả tập CoNIC (**92.57% Dice**) và ISIC 2018 (**93.08% Dice**), đồng thời giảm độ phân tán sai số (độ lệch chuẩn giữa các fold chỉ còn $\pm 0.13\%$).
@@ -259,7 +259,7 @@ Trong các bài toán phân vùng y tế, ngưỡng nhị phân hóa xác suất
 
 ## 5. Kết quả trực quan hóa định tính (Qualitative Results)
 
-Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của từng mô hình qua các thế hệ.
+Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của từng mô hình qua các phiên bản cải tiến.
 
 ### 5.1. Kết quả mô hình SRNet trên tập ISIC 2016 & PH2
 <p align="center">
@@ -286,7 +286,7 @@ Thư mục `outputs/` cung cấp các kết quả dự đoán trực quan của 
   <em>Hình 8: Đánh giá định tính của mô hình seg_former_4 trên tập kiểm thử mô học tế bào ung thư CoNIC.</em>
 </p>
 
-* **Quan sát:** Nhờ nhánh **HR-Stem ($128 \times 128$)** kết hợp với **Refinement Head (Conv 3x3)**, mô hình thể hiện khả năng phân tách ranh giới rõ rệt giữa các nhân tế bào nằm liền kề. Khe rãnh giữa các cụm tế bào biểu mô không bị dính chùm như ở thế hệ 2, bảo đảm hình dạng khép kín của từng nhân riêng biệt.
+* **Quan sát:** Nhờ nhánh **HR-Stem ($128 \times 128$)** kết hợp với **Refinement Head (Conv 3x3)**, mô hình thể hiện khả năng phân tách ranh giới rõ rệt giữa các nhân tế bào nằm liền kề. Khe rãnh giữa các cụm tế bào biểu mô không bị dính chùm như ở phiên bản cải tiến 2, bảo đảm hình dạng khép kín của từng nhân riêng biệt.
 
 ### 5.4. Kết quả mô hình seg_former_5 trên tập ISIC 2016 & PH2
 <p align="center">
@@ -349,10 +349,10 @@ $$
 E:\SR-Net\
 ├── architecture/                     # Sơ đồ kiến trúc mô hình qua các giai đoạn
 │   ├── SGDNet.png                    # Sơ đồ kiến trúc mô hình gốc (Shi et al., 2026)
-│   ├── SRNet.png                     # Sơ đồ kiến trúc mô hình thế hệ 1 (SRNet)
-│   ├── Seg-SGDNet.png                # Sơ đồ kiến trúc mô hình thế hệ 2 (Seg-SGDNet)
-│   ├── seg_former_4.png              # Sơ đồ kiến trúc mô hình thế hệ 3 (seg_former_4)
-│   └── seg_former_5.png              # Sơ đồ kiến trúc mô hình thế hệ 4 (seg_former_5 MAX)
+│   ├── SRNet.png                     # Sơ đồ kiến trúc mô hình phiên bản cải tiến 1 (SRNet)
+│   ├── Seg-SGDNet.png                # Sơ đồ kiến trúc mô hình phiên bản cải tiến 2 (Seg-SGDNet)
+│   ├── seg_former_4.png              # Sơ đồ kiến trúc mô hình phiên bản cải tiến 3 (seg_former_4)
+│   └── seg_former_5.png              # Sơ đồ kiến trúc mô hình phiên bản cải tiến 4 (seg_former_5)
 ├── datasets/                         # Mã nguồn tiền xử lý cho từng tập dữ liệu
 │   ├── CoNIC/
 │   │   ├── prepare_CoNIC.py          # Script phân chia 7:1:2 và sinh biên tế bào CoNIC
@@ -365,12 +365,12 @@ E:\SR-Net\
 │   ├── GROUP1_SGDNET.pdf             # Báo cáo phân tích chuyên sâu về kiến trúc SGDNet
 │   ├── s41598-025-04631-y.pdf        # Bài báo ResAttention U-Net++ (Scientific Reports 2025)
 │   └── shi26a.pdf                    # Bài báo gốc SGD-Net (MIDL 2026)
-├── models/                           # Định nghĩa các kiến trúc mạng qua các thế hệ
+├── models/                           # Định nghĩa các kiến trúc mạng qua các phiên bản cải tiến
 │   ├── resattention_unetpp.py        # Kiến trúc gốc ResAttention U-Net++ (ResNet34 + CBAM)
-│   ├── SRNet.py                      # Thế hệ 1: Ghép SGE và SGDC vào ResAttention U-Net++
-│   ├── Seg-SGDNet.py                 # Thế hệ 2: SegFormer (MiT-B0) + nnU-Net Style Decoder
-│   ├── seg_former_4.py               # Thế hệ 3: HR-Stem + 5-level SGDC + MFA + Refine Head
-│   └── seg_former_5.py               # Thế hệ 4: Light-ASPP + HR-SGE + BACG + Deep Supervision
+│   ├── SRNet.py                      # Phiên bản cải tiến 1: Ghép SGE và SGDC vào ResAttention U-Net++
+│   ├── Seg-SGDNet.py                 # Phiên bản cải tiến 2: SegFormer (MiT-B0) + nnU-Net Style Decoder
+│   ├── seg_former_4.py               # Phiên bản cải tiến 3: HR-Stem + 5-level SGDC + MFA + Refine Head
+│   └── seg_former_5.py               # Phiên bản cải tiến 4: Light-ASPP + HR-SGE + BACG + Deep Supervision
 ├── outputs/                          # Kết quả đầu ra và dự đoán trực quan của các mô hình
 │   ├── SRNet.png                     # Dự đoán định tính của mô hình SRNet trên ISIC & PH2
 │   ├── Seg-SDCNet.png                # Dự đoán định tính của mô hình Seg-SGDNet trên ISIC & PH2
@@ -385,8 +385,8 @@ E:\SR-Net\
 ├── KẾT QUẢ THỰC NGHIỆM - TASK 4.pdf # Báo cáo kết quả thực nghiệm tổng hợp chính thức
 ├── requirements.txt                  # Danh mục các gói thư viện Python cần cài đặt
 ├── train.py                          # Kịch bản huấn luyện gốc ban đầu
-├── train_fixed.py                    # Kịch bản huấn luyện thế hệ 2 (Bổ sung Resume & Sync)
-└── train_fixed_2.py                  # Kịch bản huấn luyện thế hệ 3 (Nạp mô hình động, TTA, DS)
+├── train_fixed.py                    # Kịch bản huấn luyện phiên bản cải tiến 2 (Bổ sung Resume & Sync)
+└── train_fixed_2.py                  # Kịch bản huấn luyện phiên bản cải tiến 3 (Nạp mô hình động, TTA, DS)
 ```
 
 ---
@@ -406,14 +406,14 @@ Quá trình hoàn thiện hệ thống huấn luyện và đánh giá trải qua
 
 #### 2. Sự chuyển đổi từ `train_fixed.py` sang `train_fixed_2.py`
 * **Bối cảnh và Thách thức kỹ thuật mới:**
-  * Khi tiến hóa sang kiến trúc thế hệ 4 (`seg_former_5.py`), cấu trúc bên trong của mạng nơ-ron thay đổi sâu sắc: xuất hiện các đầu giám sát phụ đa tầng (Deep Supervision), khối Light-ASPP tại đáy, và tái cấu trúc tên các thuộc tính đầu ra trong module SGE. `train_fixed.py` bộc lộ một số giới hạn và lỗi nghiêm trọng:
+  * Khi tiến hóa sang kiến trúc phiên bản cải tiến 4 (`seg_former_5.py`), cấu trúc bên trong của mạng nơ-ron thay đổi sâu sắc: xuất hiện các đầu giám sát phụ đa tầng (Deep Supervision), khối Light-ASPP tại đáy, và tái cấu trúc tên các thuộc tính đầu ra trong module SGE. `train_fixed.py` bộc lộ một số giới hạn và lỗi nghiêm trọng:
     1. *Lỗi vỡ cấu trúc GuidanceHook:* Trong `SRNet.py`, đầu ra của SGE được đặt tên là `model.sge.out_guidance`. Trong `seg_former_5.py`, nhánh SGE được cấu trúc lại thành `guidance_head` và `edge_head`. Khi `train_fixed.py` gán hook cứng vào `out_guidance`, script lập tức báo lỗi `AttributeError` và dừng hoạt động.
     2. *Lỗi tính toán phương sai trong InstanceNorm2d của Light-ASPP:* Nhánh Global Pooling của Light-ASPP thu gọn không gian đặc trưng về kích thước $1 \times 1$. Khi sử dụng `InstanceNorm2d`, PyTorch yêu cầu số phần tử không gian phải $> 1$ để tính phương sai mẫu trong quá trình huấn luyện, dẫn đến lỗi runtime exception.
     3. *Thiếu khả năng nạp mô hình linh hoạt:* `train_fixed.py` phụ thuộc vào lệnh `from SRNet import SGDNet` cố định. Khi muốn chuyển đổi kiểm thử giữa `seg_former_5`, `seg_former_4`, và `SRNet`, người dùng phải sửa trực tiếp mã nguồn trong file script.
     4. *Hiện tượng viền tối ngoại vi (Vignette) trên PH2:* Tập dữ liệu da liễu PH2 có viền tối tròn bao quanh rìa ảnh soi da. Ở ngưỡng xác suất mặc định $0.50$, mô hình nhận diện dính một phần viền này, làm giảm điểm Dice. Cần có công cụ đánh giá hiệu chuẩn ngưỡng suy luận (Threshold Calibration) và kỹ thuật tăng cường thời gian kiểm thử (TTA).
 * **Các giải pháp kỹ thuật toàn diện trong `train_fixed_2.py`:**
   * **Bộ nạp mô hình động (`load_model_class` & `--model`):** Cung cấp tham số dòng lệnh `--model [seg_former_5 | seg_former_4 | SRNet]`. Hệ thống tự động import đúng class và gán nhãn phương pháp tương ứng; đồng thời có cơ chế tự động nhận diện theo thứ tự ưu tiên nếu người dùng không truyền tham số.
-  * **Cơ chế GuidanceHook phòng thủ đa tầng:** Thay vì truy cập cứng vào một thuộc tính, hàm hook sử dụng `getattr()` với danh sách dự phòng (`["guidance_head", "out_guidance", "guidance_conv"]` và `["edge_head", "out_edge_map", "edge_conv"]`), bảo đảm trích xuất thông suốt bản đồ hướng dẫn và bản đồ viền trên mọi thế hệ mô hình mà không bao giờ gặp lỗi runtime.
+  * **Cơ chế GuidanceHook phòng thủ đa tầng:** Thay vì truy cập cứng vào một thuộc tính, hàm hook sử dụng `getattr()` với danh sách dự phòng (`["guidance_head", "out_guidance", "guidance_conv"]` và `["edge_head", "out_edge_map", "edge_conv"]`), bảo đảm trích xuất thông suốt bản đồ hướng dẫn và bản đồ viền trên mọi phiên bản cải tiến mô hình mà không bao giờ gặp lỗi runtime.
   * **Tích hợp Giám sát sâu (`--deep-supervision`):** Bổ sung cờ điều khiển quá trình tính toán loss đa tầng. Khi kích hoạt, hàm tổn thất sẽ tính thêm mất mát phân vùng tại các nút decoder $x_{0,2}$ và $x_{0,3}$ với trọng số tương ứng, đẩy nhanh tốc độ hội tụ của bộ giải mã U-Net++.
   * **Hiệu chuẩn ngưỡng phân vùng (`--threshold`):** Bổ sung tham số dòng lệnh `--threshold` (mặc định 0.50). Cho phép người dùng trực tiếp đánh giá mô hình ở các ngưỡng tối ưu (như 0.75 trên PH2) để đạt kết quả phân vùng chính xác nhất mà không cần can thiệp vào trọng số đã huấn luyện.
   * **Tăng cường thời gian kiểm thử (`--tta`):** Tích hợp kỹ thuật Test-Time Augmentation thực hiện suy luận trên 4 biến thể hình học của ảnh (gốc, lật ngang, lật dọc, lật cả hai chiều) và lấy trung bình xác suất, giúp đường biên dự đoán trở nên mượt mà và giảm thiểu phương sai dự đoán cục bộ.
