@@ -134,6 +134,7 @@ $$
 * Số lượng tham số tối ưu xuống mức **11.78M tham số** (giảm 84.5% so với mô hình gốc 75.88M).
 * Hiệu năng trên CoNIC phục hồi rõ rệt: **Dice đạt 82.65%**, **IoU đạt 71.08%**, **PQ đạt 51.57%** (cao hơn mức 81.61% / 69.46% của bài báo gốc).
 * Hiệu năng tổng quát hóa chéo trên ISIC 2016 & PH2: **Dice đạt 92.17%**, **IoU đạt 85.98%**, **HD95 đạt 12.71 px** (vượt SRNet 91.48% và Seg-SGDNet 91.57%).
+* Hiệu năng kiểm định chéo 5-fold trên ISIC 2018: **Dice đạt 90.61 ± 0.29%**, **IoU đạt 84.22 ± 0.39%**, **HD95 đạt 12.72 ± 0.32 px** (vượt trội hơn hẳn so với SRNet 90.00% và Seg-SGDNet 89.37%).
 
 ---
 
@@ -187,7 +188,7 @@ $$
 
 ## 4. Kết quả thực nghiệm chi tiết (Experimental Results)
 
-Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức từ tài liệu `KẾT QUẢ THỰC NGHIỆM - TASK 4.pdf` và các phiên kiểm định chéo đầy đủ trên GPU.
+Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức từ báo cáo kết quả thực nghiệm và các phiên kiểm định chéo đầy đủ trên GPU.
 
 ### 4.1. Bảng so sánh hiệu năng tổng thể trên các tập dữ liệu
 
@@ -206,15 +207,15 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức t�
 | | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **91.99** | **85.75** | - | **14.31** |
 | :--- | :---                    | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2018** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
-| *(5-Fold Cross Val)* | SRNe                    | 30.92M | 54.40 | 90.00 | 83.40 | - | 13.72 |
+| *(5-Fold Cross Val)* | SRNet                   | 30.92M | 54.40 | 90.00 ± 0.28 | 83.40 ± 0.44 | - | 13.72 ± 0.39 |
 | | Seg-SGDNet              | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
-| | seg_former_4            | 11.78M | 48.03 | *(Chưa đánh giá)* | *(Chưa đánh giá)* | - | - |
+| | seg_former_4            | 11.78M | 48.03 | 90.61 ± 0.29 | 84.22 ± 0.39 | - | 12.72 ± 0.32 |
 | | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **93.08 ± 0.13** | **87.71 ± 0.22** | - | **10.52 ± 0.40** |
 
 > **Phân tích kết quả thực nghiệm:**
 > 1. Mô hình `seg_former_5` đạt kết quả cao nhất đến thời điểm hiện tại trên cả tập CoNIC (**92.57% Dice**) và ISIC 2018 (**93.08% Dice**), đồng thời giảm độ phân tán sai số (độ lệch chuẩn giữa các fold chỉ còn $\pm 0.13\%$).
-> 2. Khoảng cách Hausdorff 95% (HD95) trên ISIC 2018 giảm từ mức 16.09 px (SGD-Net) và 14.86 px (Seg-SGDNet) xuống còn **10.52 px**, khẳng định sự chuẩn xác của đường biên dự đoán khi có sự hỗ trợ của HR-Stem và BACG.
-> 3. Trên tập ISIC 2016 $\rightarrow$ PH2, mô hình `seg_former_5` được đánh giá tại ngưỡng tối ưu 0.75 (thay vì ngưỡng mặc định 0.50 nhằm triệt tiêu viền tối ngoại vi của thiết bị soi da), đạt kết quả chính thức duy nhất: **91.99% Dice**, **85.75% IoU**, và **14.31 px HD95** (với trọng số biên $\lambda = 0.5$).
+> 2. Khoảng cách Hausdorff 95% (HD95) trên ISIC 2018 giảm từ mức 16.09 px (SGD-Net) và 14.86 px (Seg-SGDNet) xuống còn **12.72 px** (`seg_former_4`) và đạt tối ưu **10.52 px** (`seg_former_5`), khẳng định sự chuẩn xác của đường biên dự đoán khi có sự hỗ trợ của HR-Stem và BACG.
+> 3. Trên tập ISIC 2016 $\rightarrow$ PH2, mô hình `seg_former_5` được đánh giá tại ngưỡng tối ưu 0.75 (thay vì ngưỡng mặc định 0.50 nhằm triệt tiêu viền tối ngoại vi của thiết bị soi da), đạt kết quả chính thức: **91.99% Dice**, **85.75% IoU**, và **14.31 px HD95** (với trọng số biên $\lambda = 0.5$).
 
 ---
 
@@ -237,7 +238,8 @@ Bảng khảo sát ảnh hưởng của các giá trị trọng số $\lambda \i
 | | **1.0** | **78.83** | **65.79** | 43.08 (PQ) |
 | | 3.0 | 78.64 | 65.55 | 42.39 (PQ) |
 | **ISIC 2018** | 0.5 | 89.37 ± 0.33 | 82.63 ± 0.46 | 14.86 ± 0.59 (HD95) |
-| | **3.0** | **89.38** | **82.64** | **14.74 (HD95)** |
+| | **1.0** | **89.50 ± 0.33** | **82.77 ± 0.43** | **14.56 ± 0.52 (HD95)** |
+| | 3.0 | 89.38 | 82.64 | 14.74 (HD95) |
 
 ---
 
@@ -382,7 +384,6 @@ E:\SR-Net\
 │   └── SGE.py                        # Cài đặt module Structural Guidance Extractor
 ├── config.yaml                       # File cấu hình tập trung tất cả siêu tham số
 ├── dataset.py                        # Lớp Dataset, pipeline Albumentations và DataLoaders
-├── KẾT QUẢ THỰC NGHIỆM - TASK 4.pdf # Báo cáo kết quả thực nghiệm tổng hợp chính thức
 ├── requirements.txt                  # Danh mục các gói thư viện Python cần cài đặt
 ├── train.py                          # Kịch bản huấn luyện gốc ban đầu
 ├── train_fixed.py                    # Kịch bản huấn luyện phiên bản cải tiến 2 (Bổ sung Resume & Sync)
