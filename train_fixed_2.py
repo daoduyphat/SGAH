@@ -41,7 +41,17 @@ sys.path.insert(0, SCRIPT_DIR)
 
 def load_model_class(model_name: str = None):
     if model_name:
-        if model_name in ["seg_former_5", "v5", "5"]:
+        if model_name in ["seg_former_9", "v9", "9"]:
+            from seg_former_9 import SGDNet
+            return SGDNet, "seg_former_9"
+        elif model_name in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
+            try:
+                from seg_former_8 import SGDNet
+                return SGDNet, "seg_former_8"
+            except ImportError:
+                from seg_former_unified import SGDNet
+                return SGDNet, "seg_former_unified"
+        elif model_name in ["seg_former_5", "v5", "5"]:
             from seg_former_5 import SGDNet
             return SGDNet, "seg_former_5"
         elif model_name in ["seg_former_4", "v4", "4"]:
@@ -51,14 +61,14 @@ def load_model_class(model_name: str = None):
             from SRNet import SGDNet
             return SGDNet, "SRNet"
 
-    # Auto-detect theo độ ưu tiên seg_former_5 > seg_former_4 > SRNet
-    for mod_name in ["seg_former_5", "seg_former_4", "SRNet"]:
+    # Auto-detect theo độ ưu tiên seg_former_9 > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    for mod_name in ["seg_former_9", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
         try:
             mod = __import__(mod_name, fromlist=["SGDNet"])
             return getattr(mod, "SGDNet"), mod_name
         except ImportError:
             continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_5.py, seg_former_4.py, SRNet.py]!")
+    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_9.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
 SGDNet, MODEL_SOURCE = load_model_class()
 from dataset import SGDNetDataset, get_transforms     # noqa: E402
