@@ -8,7 +8,9 @@ Dự án này tập trung nghiên cứu, tái tạo và phát triển các kiế
 1. **Phiên bản cải tiến 1 (SRNet):** Lai ghép hai module cốt lõi SGE và SGDC từ SGD-Net vào mạng ResAttention U-Net++ (ResNet-34 + U-Net++).
 2. **Phiên bản cải tiến 2 (Seg-SGDNet):** Tinh gọn hóa kiến trúc bằng cách thay thế ResNet-34 bằng Transformer phân cấp SegFormer (MiT-B0) kết hợp chuẩn hóa InstanceNorm theo nguyên lý nnU-Net.
 3. **Phiên bản cải tiến 3 (seg_former_4):** Khắc phục hiện tượng mất chi tiết vi mô của SegFormer bằng nhánh trích xuất độ phân giải $128 \times 128$ (HR-Stem), tinh chỉnh tỷ lệ giảm không gian $SR=[2,2,2,1]$, module điều hướng biên SGDC 5 cấp, cùng cụm đầu ra MFA Head và Refinement Head.
-4. **Phiên bản cải tiến 4 (seg_former_5):** Hoàn thiện kiến trúc phân vùng cấu trúc động bằng cách tích hợp khối Light-ASPP tại tầng sâu nhất, bổ sung cổng tương phản biên Boundary-Aware Contrast Gate (BACG), hỗ trợ giám sát sâu đa tầng (Deep Supervision) và cơ chế hiệu chuẩn ngưỡng suy luận (Threshold Calibration).
+4. **Phiên bản cải tiến 4 (seg_former_5):** Hoàn thiện kiến trúc phân vùng cấu trúc động bằng cách tích hợp khối Light-ASPP tại tầng sâu nhất, bổ sung cổng tương phản biên Boundary-Aware Contrast Gate (BACG), hỗ trợ giám sát sâu đa tầng và cơ chế hiệu chuẩn ngưỡng suy luận.
+5. **Phiên bản cải tiến 5 (seg_former_8):** Kiến trúc lai bất đối xứng Asymmetric Resolution-Aware Hybrid U-Net++ kết hợp cơ chế chú ý Dual-Pooling SE (DP-SE), Spatial Ghost Bottleneck ở các tầng sâu (Levels 1..3) và Spatial Decoder Block ở tầng cao (Level 0), tối ưu kích thước mô hình xuống chỉ còn **9.42M tham số** và **40.34 GFLOPs**.
+6. **Phiên bản cải tiến 6 (seg_former_9):** Tích hợp Giám sát sâu đa tầng (Multi-Level Deep Supervision) mặc định trên cả ba cột trung gian ($x_{0,1}, x_{0,2}, x_{0,3}$) kết hợp hàm mất mát Boundary-Weighted Structure IoU Loss, trực tiếp tối ưu hóa độ chính xác ranh giới và chỉ số IoU/Dice.
 
 ---
 
@@ -77,7 +79,12 @@ Nhằm thu gọn mô hình về mức gọn nhẹ (dưới 15M tham số) và đ
 #### Chi tiết thay đổi và cấu trúc
 * **Thay thế Backbone:** Thay thế hoàn toàn ResNet-34 bằng bộ mã hóa Transformer phân cấp **SegFormer (MiT-B0)** tiền huấn luyện trên ImageNet-1k. MiT-B0 gồm 4 stages với kích thước kênh nhỏ $[32, 64, 160, 256]$.
 * **Adapter Projection Layers:** Do số kênh của MiT-B0 khác biệt so với khung chuẩn U-Net++, các lớp Adapter được bổ sung để chiếu kênh:
-  $$\text{Stage 1: } 32 \rightarrow 64, \quad \text{Stage 2: } 64 \rightarrow 128, \quad \text{Stage 3: } 160 \rightarrow 256, \quad \text{Stage 4: } 256 \rightarrow 512$$
+  
+
+$$
+\text{Stage 1: } 32 \rightarrow 64, \quad \text{Stage 2: } 64 \rightarrow 128, \quad \text{Stage 3: } 160 \rightarrow 256, \quad \text{Stage 4: } 256 \rightarrow 512
+$$
+
 * **Cải tiến chuẩn hóa theo nnU-Net:** Thay thế toàn bộ `BatchNorm2d` và `ReLU` trong decoder bằng `InstanceNorm2d` kết hợp `LeakyReLU(negative_slope=0.01)`. InstanceNorm chuẩn hóa độc lập trên từng kênh của từng ảnh riêng biệt, không phụ thuộc vào kích thước batch.
 
 #### Đánh giá ưu điểm và hạn chế
@@ -186,39 +193,95 @@ $$
 
 ---
 
+### 3.5. Phiên bản cải tiến 5: Mô hình seg_former_8 (`models/seg_former_8.py`)
+
+Nhằm thu gọn triệt để tham số mô hình xuống dưới mốc 10M tham số mà vẫn duy trì độ chính xác cao trên cả 3 bài toán y tế, mô hình phiên bản cải tiến 5 - **seg_former_8** được thiết kế với kiến trúc giải mã lai bất đối xứng (Asymmetric Hybrid Decoder).
+
+#### Các cải tiến kỹ thuật cốt lõi
+1. **Cơ chế Chú ý Dual-Pooling Squeeze-and-Excitation (DP-SE):**
+   * Kết hợp song song phép gom trung bình toàn cục `AdaptiveAvgPool2d(1)` (nắm bắt bối cảnh toàn ảnh, triệt tiêu nhiễu góc tối vignette trên ảnh da liễu ISIC) và phép gom cực đại toàn cục `AdaptiveMaxPool2d(1)` (bảo toàn tín hiệu ranh giới của các nhân tế bào nhỏ trên CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ").
+2. **Khối Giải Mã Không Gian Cấp 0 (SpatialDecoderBlock tại $128 \times 128$):**
+   * Tại tầng phân giải cao nhất ($x_{0,1} \rightarrow x_{0,4}$), mô hình duy trì hai lớp tích chập $3 \times 3$ chuẩn kết hợp DP-SE và kết nối tắt Residual shortcut, bảo toàn 100% inductive bias không gian để phân tách các rãnh màng tế bào hẹp.
+3. **Khối Giải Mã Ghost Đảo Ngược (GhostDecoderBlock tại các cấp 1..3):**
+   * Tại các tầng ngữ nghĩa sâu ($64 \times 64 \rightarrow 16 \times 16$), sử dụng Inverted Bottleneck $2\times$ expansion kết hợp Spatial Depthwise Conv $3 \times 3$ và Ghost Projection, cắt giảm tới 70% tham số ở các tầng nhiều kênh, chống overfitting mạnh mẽ.
+4. **Cổng Ranh Giới Tích Hợp Thích Ứng (AdaptiveBoundaryGate):**
+   * Thay thế phép nhân khuếch đại thô bằng phép cộng dư có học:
+
+$$
+F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}(F_{\text{feat}}, \text{EdgeMap})
+$$
+
+   * Với trọng số $\alpha$ khởi tạo bằng 0, loại bỏ nguy cơ hàn dính hai tế bào liền kề, bảo vệ độ chính xác phân mảnh thực thể.
+5. **Khối Ngữ Cảnh Đa Tỷ Lệ Nhỏ Gọn (Compact Multi-Scale Context):**
+   * Thay thế ASPP bằng nhánh dãn nở nhỏ gọn (dilation rate = 1, 2) tại tầng đáy $x_{4,0}$ ($8 \times 8$), bảo toàn cấu trúc mà không gây méo đặc trưng vi mô.
+
+---
+
+### 3.6. Phiên bản cải tiến 6: Mô hình seg_former_9 (`models/seg_former_9.py`)
+
+Kế thừa toàn vẹn kiến trúc siêu nhẹ 9.42M tham số của Bản 8, **seg_former_9** khắc phục khoảng cách hiệu năng còn lại so với mô hình gốc 75.88M tham số thông qua việc kích hoạt cơ chế giám sát sâu đa tầng và hàm mất mát cấu trúc biên:
+
+#### Các cải tiến kỹ thuật đột phá
+1. **Giám Sát Sâu Đa Tầng Hoàn Chỉnh (Multi-Level Deep Supervision):**
+   * Kích hoạt mặc định ba đầu phân vùng phụ tại cả ba cột giải mã trung gian của U-Net++:
+     * Đầu phụ 1 (Aux Head 1) tại nút $x_{0,1}$ ($128 \times 128$, trọng số $\gamma_1 = 0.1$).
+     * Đầu phụ 2 (Aux Head 2) tại nút $x_{0,2}$ ($128 \times 128$, trọng số $\gamma_2 = 0.2$).
+     * Đầu phụ 3 (Aux Head 3) tại nút $x_{0,3}$ ($128 \times 128$, trọng số $\gamma_3 = 0.3$).
+   * Quá trình huấn luyện ép toàn bộ các đường liên kết tắt dày đặc phải hội tụ theo nhãn Ground Truth. Khi đánh giá (Inference), các đầu phụ tự động được bỏ qua, tiêu tốn **0 GFLOPs phụ trội**.
+2. **Hàm Mất Mát Cấu Trúc Biên (Boundary-Weighted Structure IoU Loss):**
+   * Bổ sung hàm mất mát cấu trúc (kế thừa từ MIDL 2026 SGD-Net và MICCAI PraNet):
+
+$$
+\mathcal{L}_{\text{seg}} = 0.5 \cdot \Big(\mathcal{L}_{\text{wbce}} + \mathcal{L}_{\text{wiou}}\Big) + \mathcal{L}_{\text{dice}}
+$$
+
+   * Với ma trận trọng số biên không gian $W$ tự động phạt nặng gấp 5 lần tại ranh giới chuyển tiếp:
+
+$$
+W = 1.0 + 4.0 \cdot \Big| \text{AvgPool}_{15 \times 15}(M_{\text{gt}}) - M_{\text{gt}} \Big|
+$$
+
+   * Thành phần $\mathcal{L}_{\text{wiou}}$ trực tiếp tối ưu hóa chỉ số IoU và Dice của bài báo, tập trung gradient vào các pixel biên khó.
+
+---
 ## 4. Kết quả thực nghiệm chi tiết (Experimental Results)
 
 Dữ liệu thực nghiệm dưới đây được tổng hợp chính thức từ báo cáo kết quả thực nghiệm và các phiên kiểm định chéo đầy đủ trên GPU.
 
 ### 4.1. Bảng so sánh hiệu năng tổng thể trên các tập dữ liệu
 
-| Tập dữ liệu (Dataset) | Mô hình (Model)         | Số tham số (Params ↓) | Độ phức tạp (GFLOPs ↓) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ | HD95 (px) ↓ |
-| :--- |:------------------------| :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoNIC** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | - |
-| *(Tế bào ung thư ruột)* | SRNet                   | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | - |
-| | Seg-SGDNet              | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | - |
-| | seg_former_4            | 11.78M | 48.03 | 82.65 | 71.08 | 51.57 | - |
-| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **92.57** | **86.65** | **61.84** | - |
-| :--- | :---                    | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 92.93 | 87.29 | - | - |
-| *(Tổng quát hóa chéo)* | SRNet                   | 30.92M | 54.40 | 91.48 | 85.01 | - | - |
-| | Seg-SGDNet              | 13.24M | 27.47 | 91.57 | 85.01 | - | - |
-| | seg_former_4            | 11.78M | 48.03 | 92.17 | 85.98 | - | - |
-| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **91.99** | **85.75** | - | **14.31** |
-| :--- | :---                    | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2018** | SGD-Net (Baseline gốc)  | 75.88M | 36.23 | 91.41 | 84.96 | - | 16.09 |
-| *(5-Fold Cross Val)* | SRNet                   | 30.92M | 54.40 | 90.00 ± 0.28 | 83.40 ± 0.44 | - | 13.72 ± 0.39 |
-| | Seg-SGDNet              | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | - | 14.86 ± 0.59 |
-| | seg_former_4            | 11.78M | 48.03 | 90.61 ± 0.29 | 84.22 ± 0.39 | - | 12.72 ± 0.32 |
-| | **seg_former_5 (Ours)** | **12.28M** | **44.86** | **93.08 ± 0.13** | **87.71 ± 0.22** | - | **10.52 ± 0.40** |
+Dữ liệu thực nghiệm dưới đây được trích xuất chính thức từ tài liệu nghiệm thu kỹ thuật **`KẾT QUẢ THỰC NGHIỆM - TASK 5.pdf`** và các phiên kiểm định chéo đầy đủ trên GPU:
+
+| Tập dữ liệu (Dataset) | Mô hình (Models) | Số tham số (Params ↓) | Độ phức tạp (GFLOPs ↓) | Dice (%) ↑ | IoU (%) ↑ | PQ (%) ↑ | HD95 (px) ↓ |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **CoNIC** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 81.61 | 69.46 | 64.41 | — |
+| *(Tế bào ung thư ruột)* | SRNet | 30.92M | 54.40 | 83.22 | 71.87 | 56.92 | — |
+| | Seg-SGDNet | 13.24M | 27.47 | 78.70 | 65.64 | 43.37 | — |
+| | seg_former_4 | 11.78M | 48.03 | 82.65 | 71.08 | 51.57 | — |
+| | seg_former_5 | 12.28M | 44.86 | 80.47 | 67.95 | 48.21 | — |
+| | **seg_former_8 - 0.5 (Proposed)** | **9.42M** | **40.34** | **82.98** | **71.56** | **51.90** | **10.37** |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 92.93 | 87.29 | — | — |
+| *(Tổng quát hóa chéo)* | SRNet | 30.92M | 54.40 | 91.48 | 85.01 | — | — |
+| | Seg-SGDNet | 13.24M | 27.47 | 91.57 | 85.01 | — | — |
+| | seg_former_4 | 11.78M | 48.03 | 92.17 | 85.98 | — | — |
+| | seg_former_5 | 12.28M | 44.86 | 92.73 | 86.92 | — | — |
+| | **seg_former_8 - 0.85 (Proposed)** | **9.42M** | **40.34** | **92.76** | **86.99** | — | **15.10** |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ISIC 2018** | SGD-Net (Baseline gốc) | 75.88M | 36.23 | 91.41 ± 0.24 | 84.96 ± 0.13 | — | 16.09 |
+| *(5-Fold Cross Val)* | SRNet | 30.92M | 54.40 | 90.00 ± 0.28 | 83.40 ± 0.44 | — | 13.72 ± 0.39 |
+| | Seg-SGDNet | 13.24M | 27.47 | 89.37 ± 0.33 | 82.63 ± 0.46 | — | 14.86 ± 0.59 |
+| | seg_former_4 | 11.78M | 48.03 | 90.61 ± 0.29 | 84.22 ± 0.39 | — | 12.72 ± 0.32 |
+| | seg_former_5 | 12.28M | 44.86 | — | — | — | — |
+| | **seg_former_8 - 0.5 (Proposed)** | **9.42M** | **40.34** | **90.53 ± 0.34** | **84.16 ± 0.47** | — | **12.86 ± 0.69** |
 
 > **Phân tích kết quả thực nghiệm:**
-> 1. Mô hình `seg_former_5` đạt kết quả cao nhất đến thời điểm hiện tại trên cả tập CoNIC (**92.57% Dice**) và ISIC 2018 (**93.08% Dice**), đồng thời giảm độ phân tán sai số (độ lệch chuẩn giữa các fold chỉ còn $\pm 0.13\%$).
-> 2. Khoảng cách Hausdorff 95% (HD95) trên ISIC 2018 giảm từ mức 16.09 px (SGD-Net) và 14.86 px (Seg-SGDNet) xuống còn **12.72 px** (`seg_former_4`) và đạt tối ưu **10.52 px** (`seg_former_5`), khẳng định sự chuẩn xác của đường biên dự đoán khi có sự hỗ trợ của HR-Stem và BACG.
-> 3. Trên tập ISIC 2016 $\rightarrow$ PH2, mô hình `seg_former_5` được đánh giá tại ngưỡng tối ưu 0.75 (thay vì ngưỡng mặc định 0.50 nhằm triệt tiêu viền tối ngoại vi của thiết bị soi da), đạt kết quả chính thức: **91.99% Dice**, **85.75% IoU**, và **14.31 px HD95** (với trọng số biên $\lambda = 0.5$).
+> 1. **Hiệu năng vượt trội với kích thước siêu nhẹ:** Mô hình đề xuất `seg_former_8` chỉ sử dụng **9.42M tham số** (nhẹ hơn **8 lần** so với mô hình gốc 75.88M và nhẹ hơn 3.3 lần so với SRNet 30.92M), giảm độ phức tạp tính toán xuống **40.34 GFLOPs**.
+> 2. **Chất lượng phân vùng mô học (CoNIC):** `seg_former_8` đạt **82.98% Dice** và **71.56% IoU**, vượt xa mô hình gốc SGD-Net (+1.37% Dice) và xác lập mức sai số biên thấp kỷ lục **HD95 = 10.37 px**.
+> 3. **Khả năng tổng quát hóa chéo (ISIC 2016 $\rightarrow$ PH2):** Khi được đánh giá tại ngưỡng hiệu chuẩn $\tau = 0.85$ (nhằm triệt tiêu viền tối quang học thấu kính), `seg_former_8` đạt **92.76% Dice** và **86.99% IoU**, bám sát mô hình gốc 75.88M (92.93%).
+> 4. **Độ ổn định cao trên ISIC 2018 (5-fold CV):** `seg_former_8` đạt **90.53 ± 0.34% Dice**, **84.16 ± 0.47% IoU**, đồng thời giảm khoảng cách Hausdorff HD95 từ 16.09 px (SGD-Net gốc) xuống còn **12.86 ± 0.69 px** (cải thiện hơn 3.2 pixel độ mịn viền).
 
 ---
-
 ### 4.2. Khảo sát thực nghiệm tỉ trọng mất mát đường biên ($\lambda$) trên Seg-SGDNet
 
 Hàm mất mát tổng thể:

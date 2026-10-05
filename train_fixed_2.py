@@ -341,21 +341,38 @@ def count_gflops(model, device, input_size):
 def dice_loss_from_logits(logits, targets, smooth=1.0):
     """Dice loss tính theo từng ảnh rồi lấy trung bình. logits: (B,1,H,W)."""
     probs = torch.sigmoid(logits)
-
     inter = (probs * targets).sum(dim=(1, 2, 3))
     denom = probs.sum(dim=(1, 2, 3)) + targets.sum(dim=(1, 2, 3))
-
     dice = (2.0 * inter + smooth) / (denom + smooth)
     return 1.0 - dice.mean()
 
 
+def boundary_structure_loss(logits, masks):
+    """
+    Boundary-Weighted Structure IoU Loss (MIDL 2026 SGD-Net & MICCAI PraNet):
+    Tự động tính bản đồ trọng số biên không gian weit: phạt nặng gấp 5 lần tại vùng ranh giới tranh chấp,
+    kết hợp Weighted BCE + Weighted IoU Loss trực tiếp tối ưu hóa chỉ số IoU và Dice cho bài báo.
+    """
+    weit = 1.0 + 4.0 * torch.abs(F.avg_pool2d(masks, kernel_size=15, stride=1, padding=7) - masks)
+    wbce = F.binary_cross_entropy_with_logits(logits, masks, reduction="none")
+    wbce = (weit * wbce).sum(dim=(2, 3)) / (weit.sum(dim=(2, 3)) + 1e-7)
+
+    probs = torch.sigmoid(logits)
+    inter = ((probs * masks) * weit).sum(dim=(2, 3))
+    union = ((probs + masks) * weit).sum(dim=(2, 3))
+    wiou = 1.0 - (inter + 1.0) / (union - inter + 1.0)
+    return (wbce + wiou).mean()
+
+
 class SGDNetLoss(nn.Module):
     """
-    Hỗ trợ cả single-output (SRNet, seg_former_4) và multi-output Deep Supervision (seg_former_5).
-    seg_logits có thể là Tensor hoặc Tuple (main_logits, aux3_logits, aux2_logits).
+    Hàm mất mát cải tiến Bản 9:
+    1. L_seg kết hợp Structure Loss (Boundary-Weighted BCE + Weighted IoU) và Dice Loss.
+    2. Hỗ trợ Giám sát sâu đa tầng (Deep Supervision) trên cả 3 nhánh aux (aux3, aux2, aux1).
+    3. L_edge kết hợp Dice + BCE cho nhánh trích xuất biên SGE.
     """
 
-    def __init__(self, seg_weight=1.0, edge_weight=0.5, aux_weights=(0.3, 0.2)):
+    def __init__(self, seg_weight=1.0, edge_weight=0.5, aux_weights=(0.3, 0.2, 0.1)):
         super().__init__()
         self.seg_weight = seg_weight
         self.edge_weight = edge_weight
@@ -363,7 +380,7 @@ class SGDNetLoss(nn.Module):
         self.bce = nn.BCEWithLogitsLoss()
 
     def _calc_seg(self, logits, masks):
-        return self.bce(logits, masks) + dice_loss_from_logits(logits, masks)
+        return 0.5 * boundary_structure_loss(logits, masks) + dice_loss_from_logits(logits, masks)
 
     def forward(self, seg_logits, edge_logits, masks, boundaries):
         if isinstance(seg_logits, (tuple, list)):
@@ -373,7 +390,7 @@ class SGDNetLoss(nn.Module):
         else:
             l_seg = self._calc_seg(seg_logits, masks)
 
-        l_edge = dice_loss_from_logits(edge_logits, boundaries)
+        l_edge = dice_loss_from_logits(edge_logits, boundaries) + 0.5 * self.bce(edge_logits, boundaries)
 
         total = self.seg_weight * l_seg + self.edge_weight * l_edge
         return total, l_seg.detach(), l_edge.detach()
