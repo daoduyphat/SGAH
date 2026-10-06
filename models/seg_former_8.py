@@ -723,7 +723,7 @@ class SGDNet(nn.Module):
       - Fusion & Output: MFA Head + CBAM + AdaptiveBoundaryGate + RefinementHead
     """
     def __init__(self, num_classes=1, input_channels=3, pretrained=True,
-                 drop_path_rate=0.1, deep_supervision=True):
+                 drop_path_rate=0.1, deep_supervision=False):
         super().__init__()
         self.deep_supervision = deep_supervision
         self.num_classes = num_classes

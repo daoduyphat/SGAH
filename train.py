@@ -41,7 +41,10 @@ sys.path.insert(0, SCRIPT_DIR)
 
 def load_model_class(model_name: str = None):
     if model_name:
-        if model_name in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
+        if model_name in ["seg_former_final", "final", "v_final", "best"]:
+            from seg_former_final import SGDNet
+            return SGDNet, "seg_former_final"
+        elif model_name in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
             try:
                 from seg_former_8 import SGDNet
                 return SGDNet, "seg_former_8"
@@ -58,14 +61,14 @@ def load_model_class(model_name: str = None):
             from SRNet import SGDNet
             return SGDNet, "SRNet"
 
-    # Auto-detect theo độ ưu tiên seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
-    for mod_name in ["seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
+    # Auto-detect theo độ ưu tiên seg_former_final > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    for mod_name in ["seg_former_final", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
         try:
             mod = __import__(mod_name, fromlist=["SGDNet"])
             return getattr(mod, "SGDNet"), mod_name
         except ImportError:
             continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
+    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_final.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
 SGDNet, MODEL_SOURCE = load_model_class()
 from dataset import SGDNetDataset, get_transforms     # noqa: E402
@@ -1190,7 +1193,7 @@ def parse_args():
     p.add_argument("--resume-dir", type=str, default=None,
                    help="Path to previous run directory to resume interrupted or remaining folds")
     p.add_argument("--model", type=str, default=None,
-                   help="Model version override: 'seg_former_8', 'seg_former_5', 'seg_former_4', 'SRNet'")
+                   help="Model version override: 'final', 'seg_former_8', 'seg_former_5', 'seg_former_4', 'SRNet'")
     p.add_argument("--tta", action="store_true",
                    help="Enable Test-Time Augmentation (TTA) during test evaluation")
     p.add_argument("--no-deep-supervision", action="store_true",
