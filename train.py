@@ -1323,6 +1323,7 @@ def main():
     print(f"Epochs/BS/LR: {hp['epochs']} / {hp['batch_size']} / {hp['lr']}")
     print(f"Loss weights: seg={hp['seg_weight']}, edge={hp['edge_weight']}")
     print(f"Threshold   : {hp['threshold']}")
+    print(f"Deep Sup    : {hp['deep_supervision']} (TẮT cho Bản 8 để đạt Dice tối đa)" if not hp['deep_supervision'] else f"Deep Sup    : {hp['deep_supervision']} (BẬT)")
     print(f"TTA Test    : {hp['tta']}")
     print(f"K-fold      : {kfold if kfold else 'không (dùng split có sẵn)'}")
     if args.resume_dir:
