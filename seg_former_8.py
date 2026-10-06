@@ -1,10 +1,7 @@
 """
-seg_former_9.py
+seg_former_8.py
 ===================================================================================
-MÔ HÌNH CẢI TIẾN 9 (DEEPLY-SUPERVISED UNIFIED SOTA ARCHITECTURE)
-Kế thừa toàn diện Bản 8 (MiT-B0, DP-SE, Asymmetric Ghost Decoder, 9.42M params)
-và bổ sung Giám sát sâu đa tầng (Multi-Level Deep Supervision x0_1, x0_2, x0_3)
-kết hợp Boundary-Weighted Structure IoU Loss.
+MÔ HÌNH CẢI TIẾN 8 (UNIFIED SOTA ARCHITECTURE)
 Thiết kế tối ưu đồng thời trên cả 3 bộ dữ liệu:
   1. CoNIC 2022 (Tế bào mô bệnh học vi mô dày đặc, tối ưu Dice & Panoptic Quality PQ)
   2. ISIC 2016 -> PH2 (Cross-dataset generalization, kháng domain shift và nhiễu viền vignette)
@@ -716,7 +713,7 @@ class RefinementHead(nn.Module):
 
 class SGDNet(nn.Module):
     """
-    SGD-Net v9 (Unified Architecture):
+    SGD-Net v8 (Unified Architecture):
       - Backbone: High-Resolution Stem (128x128) + MiT-B0 Encoder (ImageNet pretrained)
       - Bottleneck: Compact Multi-Scale Context (dilation 1, 2 an toàn)
       - Guidance: High-Resolution SGE (EdgeEnhancer + Sobel) + SGDC trên cả 5 bậc phân giải
@@ -811,10 +808,13 @@ class SGDNet(nn.Module):
         self.boundary_gate = AdaptiveBoundaryGate(in_ch=f[0])
         self.refine = RefinementHead(in_ch=f[0], num_classes=num_classes)
 
-        # 9. Multi-Level Deep Supervision Auxiliary Heads (giám sát phụ tại x0_1, x0_2, x0_3)
-        self.aux_head1 = nn.Conv2d(f[0], num_classes, 1)
-        self.aux_head2 = nn.Conv2d(f[0], num_classes, 1)
-        self.aux_head3 = nn.Conv2d(f[0], num_classes, 1)
+        # 9. Deep Supervision Auxiliary Heads (giám sát phụ tại x0_2 và x0_3)
+        self.aux_head2 = nn.Sequential(
+            nn.Conv2d(f[0], num_classes, 1)
+        )
+        self.aux_head3 = nn.Sequential(
+            nn.Conv2d(f[0], num_classes, 1)
+        )
 
     def _up(self, src, target_hw):
         return F.interpolate(src, size=target_hw, mode='bilinear', align_corners=False)
@@ -873,12 +873,11 @@ class SGDNet(nn.Module):
         edge_map = F.interpolate(edge_map_raw, size=(H_in, W_in), mode='bilinear',
                                  align_corners=False, antialias=True)
 
-        # Deep Supervision trong quá trình huấn luyện: giám sát cả 3 cột trung gian x0_3, x0_2, x0_1
+        # Deep Supervision trong quá trình huấn luyện
         if self.training and self.deep_supervision:
-            aux1 = F.interpolate(self.aux_head1(x0_1), size=(H_in, W_in), mode='bilinear', align_corners=False)
             aux2 = F.interpolate(self.aux_head2(x0_2), size=(H_in, W_in), mode='bilinear', align_corners=False)
             aux3 = F.interpolate(self.aux_head3(x0_3), size=(H_in, W_in), mode='bilinear', align_corners=False)
-            return (out, aux3, aux2, aux1), edge_map
+            return (out, aux3, aux2), edge_map
 
         return out, edge_map
 
