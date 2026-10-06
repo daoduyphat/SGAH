@@ -1098,9 +1098,10 @@ def df_to_markdown(df):
 
 
 def build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflops):
-    """Bảng đúng cột của bài báo: Table 1 (cross_dataset), Table 2 (isic2018), Table 3 (conic)."""
+    """Bảng đúng cột của bài báo kèm đầy đủ các chỉ số: Acc, PQ, HD95."""
+    has_pq = "pq" in summ
     if dataset_name == "isic2018":
-        caption = "Table 2: Dice, IoU and Acc on ISIC 2018 (kèm Params/GFLOPs)"
+        caption = "Table 2: Performance on ISIC 2018 (5-Fold CV)"
         row = {
             "Methods": run_name,
             "Params (M)": f"{params_m:.2f}",
@@ -1109,19 +1110,30 @@ def build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflo
             "IoU ↑": fmt(summ["iou"], use_fold_std),
             "Acc ↑": fmt(summ["acc"], use_fold_std),
         }
+        if has_pq:
+            row["PQ ↑"] = fmt(summ["pq"], use_fold_std)
+        row["HD95 ↓"] = fmt(summ["hd95"], use_fold_std)
     elif dataset_name == "cross_dataset":
-        caption = "Table 1: Dice, IoU and Acc on ISIC 2016 -> PH2"
-        row = {"Methods": run_name,
-               "Dice ↑": fmt(summ["dice"], False),
-               "IoU ↑": fmt(summ["iou"], False),
-               "Acc ↑": fmt(summ["acc"], False)}
+        caption = "Table 1: Performance on ISIC 2016 -> PH2"
+        row = {
+            "Methods": run_name,
+            "Dice ↑": fmt(summ["dice"], False),
+            "IoU ↑": fmt(summ["iou"], False),
+            "Acc ↑": fmt(summ["acc"], False),
+        }
+        if has_pq:
+            row["PQ ↑"] = fmt(summ["pq"], False)
+        row["HD95 ↓"] = fmt(summ["hd95"], False)
     else:  # conic
         caption = "Table 3: Performance on CoNIC"
-        row = {"Methods": run_name,
-               "Dice ↑": fmt(summ["dice"], False),
-               "IoU ↑": fmt(summ["iou"], False),
-               "Acc ↑": fmt(summ["acc"], False),
-               "PQ ↑": fmt(summ["pq"], False)}
+        row = {
+            "Methods": run_name,
+            "Dice ↑": fmt(summ["dice"], False),
+            "IoU ↑": fmt(summ["iou"], False),
+            "Acc ↑": fmt(summ["acc"], False),
+            "PQ ↑": fmt(summ["pq"], False),
+            "HD95 ↓": fmt(summ["hd95"], False),
+        }
 
     return caption, pd.DataFrame([row])
 
@@ -1229,6 +1241,8 @@ def parse_args():
                    help="Enable Scale-Adaptive Boundary Structure Loss (mặc định dùng BCE + Dice)")
     p.add_argument("--threshold", type=float, default=0.5,
                    help="Segmentation probability threshold (default: 0.5)")
+    p.add_argument("--compute-pq", action="store_true",
+                   help="Tính toán Panoptic Quality (PQ) cho toàn bộ dataset (mặc định luôn tự bật cho CoNIC)")
 
     return p.parse_args()
 
@@ -1309,7 +1323,7 @@ def main():
     if kfold == 1:
         kfold = 0
 
-    compute_pq = dataset_name == "conic"  # PQ chỉ báo cáo cho CoNIC (Table 3)
+    compute_pq = (dataset_name == "conic") or args.compute_pq
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     root = resolve_data_dir(cfg, dataset_name)
