@@ -33,10 +33,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange, einsum
-try:
-    from timm.layers import DropPath, trunc_normal_
-except ImportError:
-    from timm.models.layers import DropPath, trunc_normal_
+from timm.layers import DropPath, trunc_normal_
 
 
 # ==============================================================

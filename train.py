@@ -430,16 +430,18 @@ class SGDNetLoss(nn.Module):
 
 @torch.no_grad()
 def batch_dice_iou(logits, targets, thr=0.5, eps=1e-6):
-    """Dice & IoU tính riêng cho TỪNG ẢNH trong batch. Trả về 2 tensor shape (B,)."""
+    """Dice, IoU và Pixel Accuracy tính riêng cho TỪNG ẢNH trong batch. Trả về 3 tensor shape (B,)."""
     preds = (torch.sigmoid(logits) > thr).float()
+    targets_bin = (targets > 0.5).float()
 
-    inter = (preds * targets).sum(dim=(1, 2, 3))
+    inter = (preds * targets_bin).sum(dim=(1, 2, 3))
     p_sum = preds.sum(dim=(1, 2, 3))
-    t_sum = targets.sum(dim=(1, 2, 3))
+    t_sum = targets_bin.sum(dim=(1, 2, 3))
 
     dice = (2.0 * inter + eps) / (p_sum + t_sum + eps)
     iou = (inter + eps) / (p_sum + t_sum - inter + eps)
-    return dice, iou
+    acc = (preds == targets_bin).float().mean(dim=(1, 2, 3))
+    return dice, iou, acc
 
 
 def hd95_single(pred, gt, max_dist):
@@ -542,7 +544,7 @@ def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=Fa
     model.eval()
 
     total_loss, n_samples = 0.0, 0
-    out = {"dice": [], "iou": [], "edge_dice": [], "hd95": [], "pq": []}
+    out = {"dice": [], "iou": [], "acc": [], "edge_dice": [], "hd95": [], "pq": []}
 
     for imgs, masks, bounds in loader:
         imgs = imgs.to(device, non_blocking=True)
@@ -560,11 +562,12 @@ def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=Fa
         total_loss += loss.item() * bs
         n_samples += bs
 
-        d, i = batch_dice_iou(seg_logits, masks, thr=thr)
-        ed, _ = batch_dice_iou(edge_logits, bounds, thr=0.5)
+        d, i, a = batch_dice_iou(seg_logits, masks, thr=thr)
+        ed, _, _ = batch_dice_iou(edge_logits, bounds, thr=0.5)
 
         out["dice"].extend(d.cpu().tolist())
         out["iou"].extend(i.cpu().tolist())
+        out["acc"].extend(a.cpu().tolist())
         out["edge_dice"].extend(ed.cpu().tolist())
 
         if compute_hd95 or compute_pq:
@@ -632,16 +635,27 @@ def parse_training_log(log_path):
             lines = [line.strip() for line in f if line.strip()]
         if len(lines) <= 1:
             return None
-        history = {k: [] for k in ["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "edge_dice", "lr"]}
+        history = {k: [] for k in ["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "acc", "edge_dice", "lr"]}
         for line in lines[1:]:
             parts = line.split("\t")
-            if len(parts) >= 7:
+            if len(parts) >= 8:
                 history["train_loss"].append(float(parts[1]))
                 history["train_seg"].append(float(parts[1]))
                 history["train_edge"].append(float(parts[1]))
                 history["val_loss"].append(float(parts[2]))
                 history["dice"].append(float(parts[3]))
                 history["iou"].append(float(parts[4]))
+                history["acc"].append(float(parts[5]))
+                history["edge_dice"].append(float(parts[6]))
+                history["lr"].append(float(parts[7]))
+            elif len(parts) >= 7:
+                history["train_loss"].append(float(parts[1]))
+                history["train_seg"].append(float(parts[1]))
+                history["train_edge"].append(float(parts[1]))
+                history["val_loss"].append(float(parts[2]))
+                history["dice"].append(float(parts[3]))
+                history["iou"].append(float(parts[4]))
+                history["acc"].append(0.0)
                 history["edge_dice"].append(float(parts[5]))
                 history["lr"].append(float(parts[6]))
         return history
@@ -690,11 +704,13 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
 
     if prev_history:
         history = {k: list(v) for k, v in prev_history.items()}
+        if "acc" not in history:
+            history["acc"] = [0.0] * len(history["dice"])
         best_dice = max(history["dice"]) if history["dice"] else -1.0
         best_epoch = history["dice"].index(best_dice) + 1 if history["dice"] else 0
     else:
         history = {k: [] for k in
-                   ["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "edge_dice", "lr"]}
+                   ["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "acc", "edge_dice", "lr"]}
         best_dice, best_epoch = -1.0, 0
 
     log_dir = os.path.join(out_dir, "logs")
@@ -703,7 +719,7 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
 
     if start_epoch == 1 or not os.path.exists(log_txt):
         with open(log_txt, "w", encoding="utf-8") as f:
-            f.write("Epoch\tTrainLoss\tValLoss\tDice\tIoU\tEdgeDice\tLR\n")
+            f.write("Epoch\tTrainLoss\tValLoss\tDice\tIoU\tAcc\tEdgeDice\tLR\n")
 
     start_time = time.time()
 
@@ -716,20 +732,21 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
 
         val_dice = float(np.mean(val["dice"]))
         val_iou = float(np.mean(val["iou"]))
+        val_acc = float(np.mean(val["acc"]))
         val_edge = float(np.mean(val["edge_dice"]))
         cur_lr = optimizer.param_groups[0]["lr"]
 
         print(f"\n[{tag}] Epoch {epoch}/{epochs} | Train Loss: {tr_loss:.4f} | "
               f"Val Loss: {val['loss']:.4f} | Dice: {val_dice:.4f} | IoU: {val_iou:.4f} | "
-              f"Edge Dice: {val_edge:.4f} | LR: {cur_lr:.2e}")
+              f"Acc: {val_acc:.4f} | Edge Dice: {val_edge:.4f} | LR: {cur_lr:.2e}")
 
-        for k, v in zip(["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "edge_dice", "lr"],
-                        [tr_loss, tr_seg, tr_edge, val["loss"], val_dice, val_iou, val_edge, cur_lr]):
+        for k, v in zip(["train_loss", "train_seg", "train_edge", "val_loss", "dice", "iou", "acc", "edge_dice", "lr"],
+                        [tr_loss, tr_seg, tr_edge, val["loss"], val_dice, val_iou, val_acc, val_edge, cur_lr]):
             history[k].append(v)
 
         with open(log_txt, "a", encoding="utf-8") as f:
             f.write(f"{epoch}\t{tr_loss:.4f}\t{val['loss']:.4f}\t{val_dice:.4f}\t"
-                    f"{val_iou:.4f}\t{val_edge:.4f}\t{cur_lr:.2e}\n")
+                    f"{val_iou:.4f}\t{val_acc:.4f}\t{val_edge:.4f}\t{cur_lr:.2e}\n")
 
         if val_dice > best_dice:
             best_dice, best_epoch = val_dice, epoch
@@ -750,6 +767,7 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
         "Val Loss": history["val_loss"],
         "Dice": history["dice"],
         "IoU": history["iou"],
+        "Acc": history["acc"],
         "Edge Dice": history["edge_dice"],
         "LR": history["lr"],
     }).to_excel(os.path.join(log_dir, "training_log.xlsx"), index=False)
@@ -758,14 +776,17 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
 
 
 def plot_training_curves(history, out_path, title=""):
-    """Đường cong huấn luyện: Train Loss | Val Loss | Val Dice | Val IoU."""
+    """Đường cong huấn luyện: Train Loss | Val Loss | Val Dice | Val IoU | Val Acc."""
     xs = list(range(1, len(history["train_loss"]) + 1))
     curves = [("Train Loss", history["train_loss"]), ("Val Loss", history["val_loss"]),
               ("Val Dice", history["dice"]), ("Val IoU", history["iou"])]
+    if "acc" in history and any(v > 0 for v in history["acc"]):
+        curves.append(("Val Acc", history["acc"]))
 
-    plt.figure(figsize=(18, 4.5))
+    n_plots = len(curves)
+    plt.figure(figsize=(4.5 * n_plots, 4.5))
     for i, (name, values) in enumerate(curves):
-        plt.subplot(1, 4, i + 1)
+        plt.subplot(1, n_plots, i + 1)
         plt.plot(xs, values, marker="o")
         plt.xlabel("Epoch")
         plt.title(f"{name} {title}".strip())
@@ -973,6 +994,7 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
                 test = {
                     "dice": np.array(res["dice"]) * 100,
                     "iou": np.array(res["iou"]) * 100,
+                    "acc": np.array(res["acc"]) * 100,
                     "edge_dice": np.array(res["edge_dice"]) * 100,
                     "hd95": np.array(res["hd95"]),
                 }
@@ -1017,10 +1039,11 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
     res = evaluate(model, test_loader, criterion, device, compute_hd95=True, compute_pq=compute_pq,
                    use_tta=hp.get("tta", False), thr=hp.get("threshold", 0.5))
 
-    # Dice/IoU/PQ đổi sang %, HD95 giữ đơn vị pixel (như bài báo)
+    # Dice/IoU/Acc/PQ đổi sang %, HD95 giữ đơn vị pixel (như bài báo)
     test = {
         "dice": np.array(res["dice"]) * 100,
         "iou": np.array(res["iou"]) * 100,
+        "acc": np.array(res["acc"]) * 100,
         "edge_dice": np.array(res["edge_dice"]) * 100,
         "hd95": np.array(res["hd95"]),
     }
@@ -1080,46 +1103,50 @@ def df_to_markdown(df):
 def build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflops):
     """Bảng đúng cột của bài báo: Table 1 (cross_dataset), Table 2 (isic2018), Table 3 (conic)."""
     if dataset_name == "isic2018":
-        caption = "Table 2: Dice and IoU on ISIC 2018 (kèm Params/GFLOPs)"
+        caption = "Table 2: Dice, IoU and Acc on ISIC 2018 (kèm Params/GFLOPs)"
         row = {
             "Methods": run_name,
             "Params (M)": f"{params_m:.2f}",
             "GFLOPs": f"{gflops:.2f}" if gflops is not None else "N/A",
             "Dice ↑": fmt(summ["dice"], use_fold_std),
             "IoU ↑": fmt(summ["iou"], use_fold_std),
+            "Acc ↑": fmt(summ["acc"], use_fold_std),
         }
     elif dataset_name == "cross_dataset":
-        caption = "Table 1: Dice and IoU on ISIC 2016 -> PH2"
+        caption = "Table 1: Dice, IoU and Acc on ISIC 2016 -> PH2"
         row = {"Methods": run_name,
                "Dice ↑": fmt(summ["dice"], False),
-               "IoU ↑": fmt(summ["iou"], False)}
+               "IoU ↑": fmt(summ["iou"], False),
+               "Acc ↑": fmt(summ["acc"], False)}
     else:  # conic
         caption = "Table 3: Performance on CoNIC"
         row = {"Methods": run_name,
                "Dice ↑": fmt(summ["dice"], False),
                "IoU ↑": fmt(summ["iou"], False),
+               "Acc ↑": fmt(summ["acc"], False),
                "PQ ↑": fmt(summ["pq"], False)}
 
     return caption, pd.DataFrame([row])
 
 
 def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, params_m, gflops, compute_pq):
-    metrics = ["dice", "iou", "hd95", "edge_dice"] + (["pq"] if compute_pq else [])
+    metrics = ["dice", "iou", "acc", "hd95", "edge_dice"] + (["pq"] if compute_pq else [])
     summ = summarize(fold_results, metrics)
     use_fold_std = kfold > 1
 
     caption, paper_df = build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflops)
 
-    # Hàng ablation kiểu Table 4/5/7: Method | Dice | IoU | HD95 (+ λ)
+    # Hàng ablation kiểu Table 4/5/7: Method | Dice | IoU | Acc | HD95 (+ λ)
     ablation_df = pd.DataFrame([{
         "Method": run_name,
         "λ (edge_weight)": hp["edge_weight"],
         "Dice ↑": fmt(summ["dice"], use_fold_std),
         "IoU ↑": fmt(summ["iou"], use_fold_std),
+        "Acc ↑": fmt(summ["acc"], use_fold_std),
         "HD95 ↓": fmt(summ["hd95"], use_fold_std),
     }])
 
-    display = {"dice": "Dice (%)", "iou": "IoU (%)", "hd95": "HD95 (px)",
+    display = {"dice": "Dice (%)", "iou": "IoU (%)", "acc": "Acc (%)", "hd95": "HD95 (px)",
                "edge_dice": "Edge Dice (%)", "pq": "PQ (%)"}
     extra_rows = [{
         "Metric": display[m],
