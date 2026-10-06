@@ -9,7 +9,7 @@ Dự án này tập trung nghiên cứu, cải tiến và phát triển kiến t
 2. **Kích thước siêu nhẹ (Ultra-lightweight Architecture):** Tối ưu hóa số lượng tham số xuống chỉ còn **9.42 triệu tham số (Params)** và **40.34 GFLOPs**, giảm tới **87.6% tham số** so với kiến trúc gốc **SGD-Net** (75.88M tham số, Shi et al., MIDL 2026).
 3. **Hiệu năng toàn diện trên cả 3 bài toán lâm sàng kinh điển:**
    * **CoNIC 2022 (Nuclear Segmentation):** Tế bào mô bệnh học vi mô dày đặc, đo lường toàn diện bằng Dice và Panoptic Quality (PQ).
-   * **ISIC 2016 $\rightarrow$ PH2 (Cross-dataset Generalization):** Kháng sự dịch chuyển phân phối dữ liệu (domain shift) và nhiễu quang học viền tối (vignette artifacts).
+   * **ISIC 2016 → PH2 (Cross-dataset Generalization):** Kháng sự dịch chuyển phân phối dữ liệu (domain shift) và nhiễu quang học viền tối (vignette artifacts).
    * **ISIC 2018 (Skin Lesion Segmentation):** Đánh giá nghiêm ngặt bằng phương pháp kiểm định chéo 5 lần (5-fold cross-validation).
 
 ---
@@ -31,23 +31,23 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 
 ### 2.2. Động lực 2: Khắc phục nghịch lý "Mất mát chi tiết vi mô" (The Resolution Gap) trên bài toán tế bào (CoNIC)
 * **Vấn đề của bài báo gốc & SegFormer thuần túy:** 
-  * Cả Res2Net-50 lẫn SegFormer mặc định đều nén không gian trực tiếp $4\times$ ngay từ tầng đầu tiên ($256 \times 256 \rightarrow 64 \times 64$, tức $H/4$), bỏ qua hoàn toàn mức độ phân giải trung gian **$128 \times 128$ ($H/2$)**.
+  * Cả Res2Net-50 lẫn SegFormer mặc định đều nén không gian trực tiếp 4× ngay từ tầng đầu tiên (từ 256×256 xuống 64×64, tức H/4), bỏ qua hoàn toàn mức độ phân giải trung gian **128×128 (H/2)**.
   * Hơn nữa, SegFormer mặc định sử dụng tỷ lệ giảm không gian thô `SR_RATIOS = [8, 4, 2, 1]`, nén mất một lượng lớn visual tokens vị trí.
 * **Hậu quả thực tế:** 
   * Trong ảnh mô bệnh học CoNIC, các nhân tế bào ung thư có kích thước siêu nhỏ (chỉ vài pixel) và nằm san sát nhau. Khoảng cách màng tế bào giữa hai cá thể tiếp xúc chỉ rộng từ 1 đến 2 pixel.
-  * Việc nén mẫu $4\times$ ngay từ đầu khiến ranh giới hẹp giữa các nhân tế bào bị xóa nhòa, dẫn đến hiện tượng **dính chùm hàng loạt (merging cells)** khi dự đoán, làm sụt giảm nghiêm trọng chỉ số phân định cá thể **Panoptic Quality (PQ)**.
+  * Việc nén mẫu 4× ngay từ đầu khiến ranh giới hẹp giữa các nhân tế bào bị xóa nhòa, dẫn đến hiện tượng **dính chùm hàng loạt (merging cells)** khi dự đoán, làm sụt giảm nghiêm trọng chỉ số phân định cá thể **Panoptic Quality (PQ)**.
 * **Giải pháp trong PANet:**
-  1. Xây dựng nhánh tích chập cục bộ **High-Resolution Stem (`HRStem`)** trích xuất đặc trưng thực tại độ phân giải **$128 \times 128$ (64 kênh)** chạy song song với Transformer, bổ sung inductive bias không gian cục bộ.
+  1. Xây dựng nhánh tích chập cục bộ **High-Resolution Stem (`HRStem`)** trích xuất đặc trưng thực tại độ phân giải **128×128 (64 kênh)** chạy song song với Transformer, bổ sung inductive bias không gian cục bộ.
   2. Tinh chỉnh `SR_RATIOS = [2, 2, 2, 1]` để bảo toàn số lượng tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
-  3. Duy trì khối **`SpatialDecoderBlock` tại Level 0 ($128 \times 128$)** với hai lớp Conv 3×3 không gian thực thụ, đảm bảo 100% độ phân giải để thuật toán Watershed phân tách chuẩn xác từng cá thể nhân tế bào.
+  3. Duy trì khối **`SpatialDecoderBlock` tại Level 0 (128×128)** với hai lớp Conv 3×3 không gian thực thụ, đảm bảo 100% độ phân giải để thuật toán Watershed phân tách chuẩn xác từng cá thể nhân tế bào.
 
 ---
 
-### 2.3. Động lực 3: Khắc phục sự mất ổn định hội tụ của BatchNorm khi huấn luyện Batch Size nhỏ ($B \le 8$)
+### 2.3. Động lực 3: Khắc phục sự mất ổn định hội tụ của BatchNorm khi huấn luyện Batch Size nhỏ (B ≤ 8)
 * **Vấn đề của bài báo gốc:** SGD-Net sử dụng `BatchNorm2d` xuyên suốt mạng.
 * **Hậu quả thực tế:**
-  * Trong phân vùng ảnh y tế, do độ phân giải ảnh cao ($256 \times 256$ hoặc $512 \times 512$) và các phép tính đặc trưng đa tầng phức tạp, bộ nhớ GPU bắt buộc phải giới hạn kích thước batch ở mức nhỏ (thường là $B=8$).
-  * Khi batch size nhỏ, giá trị trung bình ($\mu$) và phương sai ($\sigma^2$) của từng batch bị dao động cực kỳ mạnh giữa các lần lặp (statistical noise). Điều này khiến gradient bị rung lắc dữ dội, mô hình khó hội tụ về điểm tối ưu toàn cục và đặc biệt nhạy cảm, dễ sụp đổ hiệu năng khi kiểm thử trên miền dữ liệu của bệnh viện khác (Domain Shift).
+  * Trong phân vùng ảnh y tế, do độ phân giải ảnh cao (256×256) và các phép tính đặc trưng đa tầng phức tạp, bộ nhớ GPU bắt buộc phải giới hạn kích thước batch ở mức nhỏ (thường là B = 8).
+  * Khi batch size nhỏ, giá trị trung bình và phương sai của từng batch bị dao động cực kỳ mạnh giữa các lần lặp (statistical noise). Điều này khiến gradient bị rung lắc dữ dội, mô hình khó hội tụ về điểm tối ưu toàn cục và đặc biệt nhạy cảm, dễ sụp đổ hiệu năng khi kiểm thử trên miền dữ liệu của bệnh viện khác (Domain Shift).
 * **Giải pháp trong PANet:** Chuyển đổi toàn diện sang chuẩn hóa **`InstanceNorm2d`** kết hợp hàm kích hoạt **`LeakyReLU(negative_slope=0.01)`** theo nguyên lý **nnU-Net**. InstanceNorm tính toán chuẩn hóa hoàn toàn độc lập trên từng kênh của từng ảnh riêng lẻ, độc lập 100% với kích thước batch, đem lại độ ổn định toán học tuyệt đối và khả năng kháng domain shift vượt trội.
 
 ---
@@ -56,26 +56,41 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Vấn đề của cơ chế Squeeze-and-Excitation truyền thống:**
   * SE-Net truyền thống chỉ dựa vào phép gom trung bình toàn cục `AdaptiveAvgPool2d(1)`.
 * **Hậu quả thực tế:**
-  * **Trên CoNIC:** Khi tính trung bình trên toàn bộ bức ảnh $256 \times 256$, giá trị kích hoạt của một nhân tế bào tí hon (chỉ chiếm $<0.1\%$ diện tích ảnh) bị chia nhỏ và triệt tiêu về gần 0. Mô hình rơi vào trạng thái **"mù vật thể nhỏ"**, bỏ sót các tế bào đơn lẻ hoặc tế bào nằm rải rác ở rìa.
-  * **Trên ISIC 2016 $\rightarrow$ PH2:** Ảnh soi da PH2 được chụp qua thấu kính Tuebinger Mole Analyzer tạo ra 4 góc đen hình vòm (optical vignette effect). Nếu chỉ dùng MaxPool thì các góc đen hoặc nhiễu cục bộ bị phóng đại sai lệch.
+  * **Trên CoNIC:** Khi tính trung bình trên toàn bộ bức ảnh 256×256, giá trị kích hoạt của một nhân tế bào tí hon (chỉ chiếm dưới 0.1% diện tích ảnh) bị chia nhỏ và triệt tiêu về gần 0. Mô hình rơi vào trạng thái **"mù vật thể nhỏ"**, bỏ sót các tế bào đơn lẻ hoặc tế bào nằm rải rác ở rìa.
+  * **Trên ISIC 2016 → PH2:** Ảnh soi da PH2 được chụp qua thấu kính Tuebinger Mole Analyzer tạo ra 4 góc đen hình vòm (optical vignette effect). Nếu chỉ dùng MaxPool thì các góc đen hoặc nhiễu cục bộ bị phóng đại sai lệch.
 * **Giải pháp trong PANet:** Đột phá bằng cơ chế **Dual-Pooling Squeeze-and-Excitation (`DualPoolingSE`)**:
-  $$\mathbf{z}_{\text{avg}} = \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X)$$
-  $$\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big)$$
-  * Phép cộng phối hợp giữa **AvgPool** (nắm bắt bối cảnh toàn cục, khử nhiễu viền tối) và **MaxPool** (bảo toàn tín hiệu cực trị của nhân tế bào vi mô) giúp mô hình tối ưu đồng thời trên cả hai bài toán đối nghịch.
+
+$$
+\begin{aligned}
+\mathbf{z}_{\text{avg}} &= \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X) \\
+\mathbf{s} &= \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big) \\
+Y &= X \odot \mathbf{s}
+\end{aligned}
+$$
+
+Phép cộng phối hợp giữa **AvgPool** (nắm bắt bối cảnh toàn cục, khử nhiễu viền tối) và **MaxPool** (bảo toàn tín hiệu cực trị của nhân tế bào vi mô) giúp mô hình tối ưu đồng thời trên cả hai bài toán đối nghịch.
 
 ---
 
 ### 2.5. Động lực 5: Khắc phục cơ chế điều biến cấu trúc thiếu hụt và Tác hại của phép nhân biên thô sơ
 * **Vấn đề của bài báo gốc:**
-  1. *Thiếu hụt cấp độ điều biến:* Bài báo gốc chỉ đặt SGDC ở 4 cấp phân giải từ $64 \times 64$ xuống $8 \times 8$, bỏ sót hoàn toàn tầng nông $128 \times 128$ - nơi chứa thông tin đường viền rõ nét nhất.
+  1. *Thiếu hụt cấp độ điều biến:* Bài báo gốc chỉ đặt SGDC ở 4 cấp phân giải từ 64×64 xuống 8×8, bỏ sót hoàn toàn tầng nông 128×128 - nơi chứa thông tin đường viền rõ nét nhất.
   2. *Cơ chế điều biến biên cưỡng bức:* Bài báo gốc điều biến đặc trưng phân vùng bằng phép nhân trực tiếp:
-     $$F_{\text{mod}} = F \odot \Big(1.0 + \text{EdgeMap}\Big)$$
+
+$$
+F_{\text{mod}} = F \odot (1.0 + \text{EdgeMap})
+$$
+
 * **Hậu quả thực tế:** Phép nhân trực tiếp là một cơ chế khuếch đại thô (hard modulation). Tại các vùng ranh giới tiếp xúc giữa hai nhân tế bào nằm sát nhau, việc nhân biên làm tăng vọt giá trị kích hoạt tại khe rãnh màng tế bào, vô tình **hàn dính hai nhân tế bào lại thành một khối duy nhất**, làm hỏng hoàn toàn việc phân tách đối tượng.
 * **Giải pháp trong PANet:**
-  1. Mở rộng thành **5-Level SGDC hoàn chỉnh (`sgdc0` $\rightarrow$ `sgdc4`)** điều biến đặc trưng trên toàn bộ 5 bậc kích thước từ $128 \times 128$ đến $8 \times 8$.
+  1. Mở rộng thành **5-Level SGDC hoàn chỉnh (`sgdc0` → `sgdc4`)** điều biến đặc trưng trên toàn bộ 5 bậc kích thước từ 128×128 đến 8×8.
   2. Sáng tạo cổng **`AdaptiveResidualBoundaryGate`** với cơ chế thặng dư mềm có học:
-     $$F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)$$
-     Tham số $\alpha$ được khởi tạo bằng $0$. Quá trình huấn luyện giúp mạng tự động học lượng thông tin biên cần bổ sung một cách thích ứng mềm dẻo, bảo vệ sự toàn vẹn của khe rãnh màng tế bào.
+
+$$
+F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)
+$$
+
+Tham số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện giúp mạng tự động học lượng thông tin biên cần bổ sung một cách thích ứng mềm dẻo, bảo vệ sự toàn vẹn của khe rãnh màng tế bào.
 
 ---
 
@@ -85,8 +100,8 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
   * Tỷ lệ dilation quá lớn tại đáy mạng làm bước nhảy lấy mẫu vượt ra ngoài ranh giới của các thực thể nhỏ, tạo ra hiện tượng **méo lưới đặc trưng (gridding artifacts)**.
   * Phóng to song tuyến thuần túy làm mờ nhạt đường biên và tạo răng cưa thô ở ranh giới tổn thương.
 * **Giải pháp trong PANet:** 
-  1. Thay thế ASPP bằng **`CompactMultiScaleContext`** với nhánh giãn nở nhỏ gọn ($\text{dilation} = 1, 2$) trên lưới $8 \times 8$, mở rộng trường cảm nhận an toàn mà không làm méo đặc trưng cục bộ.
-  2. Thiết kế khối **`RefinementHead`** sử dụng tích chập $3 \times 3$ có trọng số học được kết hợp nội suy, khôi phục mặt nạ sắc nét từ $128 \times 128$ lên kích thước gốc $256 \times 256$.
+  1. Thay thế ASPP bằng **`CompactMultiScaleContext`** với nhánh giãn nở nhỏ gọn (dilation = 1, 2) trên lưới 8×8, mở rộng trường cảm nhận an toàn mà không làm méo đặc trưng cục bộ.
+  2. Thiết kế khối **`RefinementHead`** sử dụng tích chập 3×3 có trọng số học được kết hợp nội suy, khôi phục mặt nạ sắc nét từ 128×128 lên kích thước gốc 256×256.
 
 ---
 
@@ -104,6 +119,9 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
   <em>Hình 2: Sơ đồ kiến trúc mô hình đề xuất PANet (MiT-B0 + HRStem + 5-level SGDC + Asymmetric Hybrid UNet++ + DP-SE + Adaptive Boundary Gate).</em>
 </p>
 
+> [!NOTE]
+> **Lưu ý về sơ đồ kiến trúc PANet (`architecture/PANet.png`):** Sơ đồ kiến trúc trên hiện mang tính chất khái niệm / tượng trưng (conceptual diagram) nhằm trực quan hóa tổng thể luồng xử lý và các khối cải tiến, chưa hoàn thiện 100% về mặt thiết kế đồ họa xuất bản. Mọi chi tiết kiến trúc, tham số và kết nối chuẩn xác tuyệt đối được hiện thực hóa đầy đủ trong mã nguồn [`PANet.py`](PANet.py).
+
 ### Bảng so sánh tổng quan đối đầu (Head-to-Head Architectural Comparison)
 
 | Đặc tính kỹ thuật | SGD-Net (Bài báo gốc MIDL 2026) | PANet (Đề xuất tại `PANet.py`) | Ý nghĩa và Lợi ích kỹ thuật |
@@ -111,13 +129,13 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 | **Xương sống (Backbone)** | Res2Net-50 (Pure CNN) | **MiT-B0 + High-Resolution Stem (HRStem)** | Vừa bao quát ngữ cảnh toàn cục (Transformer), vừa bảo toàn chi tiết vi mô (Local CNN inductive bias). |
 | **Số tham số (Params)** | **75.88M** tham số | **9.42M** tham số | **Giảm 87.6% tham số (nhẹ hơn 8 lần)**, tối ưu cho thiết bị nhúng và GPU y tế. |
 | **Độ phức tạp tính toán** | 36.23 GFLOPs (Input 256×256) | **40.34 GFLOPs** (Input 256×256) | Chi phí tính toán tương đương nhưng dung lượng xử lý không gian chi tiết cao hơn vượt trội. |
-| **Chuẩn hóa (Normalization)** | `BatchNorm2d` + `ReLU` | **`InstanceNorm2d` + `LeakyReLU(0.01)`** | Chuẩn hóa theo nguyên lý nnU-Net, ổn định tuyệt đối khi huấn luyện với batch size nhỏ ($B=8$). |
+| **Chuẩn hóa (Normalization)** | `BatchNorm2d` + `ReLU` | **`InstanceNorm2d` + `LeakyReLU(0.01)`** | Chuẩn hóa theo nguyên lý nnU-Net, ổn định tuyệt đối khi huấn luyện với batch size nhỏ (B = 8). |
 | **Cơ chế chú ý (Attention)** | Standard Multi-Head Self-Attention | **Dual-Pooling Squeeze-and-Excitation (DP-SE)** | Phối hợp AvgPool (bắt bối cảnh toàn ảnh, lọc nhiễu viền) và MaxPool (bảo toàn nhân tế bào tí hon <0.1%). |
-| **Điều hướng biên (SGDC)** | 4 cấp phân giải ($64 \times 64 \rightarrow 8 \times 8$) | **5 cấp phân giải hoàn chỉnh ($128 \times 128 \rightarrow 8 \times 8$)** | Điều biến cấu trúc động từ độ phân giải cao nhất $128 \times 128$ xuống tận tầng đáy ngữ nghĩa $8 \times 8$. |
+| **Điều hướng biên (SGDC)** | 4 cấp phân giải (64×64 → 8×8) | **5 cấp phân giải hoàn chỉnh (128×128 → 8×8)** | Điều biến cấu trúc động từ độ phân giải cao nhất 128×128 xuống tận tầng đáy ngữ nghĩa 8×8. |
 | **Bộ giải mã (Decoder)** | Tích chập / Transformer truyền thống | **Asymmetric Resolution-Aware Hybrid U-Net++** | **Level 0 (128×128):** `SpatialDecoderBlock` (Conv 3×3 + DP-SE).<br>**Levels 1..3:** `GhostDecoderBlock` (Spatial DWConv 3×3 + Ghost projection). |
-| **Tầng đáy (Bottleneck)** | Tích chập / ASPP thông thường | **Compact Multi-Scale Context (Dilation 1, 2)** | Mở rộng trường thụ cảm an toàn, triệt tiêu nguy cơ méo mó đặc trưng vi mô và lỗi phương sai kích thước $1 \times 1$. |
-| **Cổng điều biến ranh giới** | Nhân trực tiếp $F \odot (1 + \text{Edge})$ | **Adaptive Residual Boundary Gate** | Điều biến thặng dư có học: $F + \alpha \cdot \text{Gate}([F, \sigma(\text{Edge})])$, không làm vỡ cụm hay dính tế bào. |
-| **Tái tạo mặt nạ đầu ra** | Phóng to song tuyến (Bilinear) thô | **Refinement Head (Conv 3×3 có học)** | Khôi phục mặt nạ từ $128 \times 128$ lên $256 \times 256$ bằng trọng số học được, triệt tiêu răng cưa ranh giới. |
+| **Tầng đáy (Bottleneck)** | Tích chập / ASPP thông thường | **Compact Multi-Scale Context (Dilation 1, 2)** | Mở rộng trường thụ cảm an toàn, triệt tiêu nguy cơ méo mó đặc trưng vi mô và lỗi phương sai kích thước 1×1. |
+| **Cổng điều biến ranh giới** | Nhân trực tiếp F ⊙ (1 + Edge) | **Adaptive Residual Boundary Gate** | Điều biến thặng dư có học: F + α · Gate([F, σ(Edge)]), không làm vỡ cụm hay dính tế bào. |
+| **Tái tạo mặt nạ đầu ra** | Phóng to song tuyến (Bilinear) thô | **Refinement Head (Conv 3×3 có học)** | Khôi phục mặt nạ từ 128×128 lên 256×256 bằng trọng số học được, triệt tiêu răng cưa ranh giới. |
 
 ---
 
@@ -126,53 +144,91 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 Kiến trúc **PANet** được tổ chức thành 8 module chức năng chuẩn mực trong [`PANet.py`](PANet.py):
 
 ### 4.1. Bộ mã hóa lai MiT-B0 + High-Resolution Stem (HRStem)
-* **MiT-B0 Encoder (SegFormer NeurIPS 2021):** Sử dụng bộ mã hóa Transformer phân cấp với 4 giai đoạn, số chiều nhúng nhỏ gọn $[32, 64, 160, 256]$. Tỷ lệ giảm không gian của cơ chế Efficient Self-Attention được tinh chỉnh thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì mặc định $[8, 4, 2, 1]$), giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
-* **High-Resolution Stem (`HRStem` tại $128 \times 128$):** Nhánh tích chập cục bộ hoạt động song song với Transformer:
-  $$\text{Stem}(X) = \text{LeakyReLU}\Big(\text{InstanceNorm}\big(\text{Conv}_{3 \times 3, s=2}(X)\big)\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}$$
-  Nhánh này bổ sung inductive bias không gian cục bộ ở độ phân giải thực **$128 \times 128$ ($H/2$)**, khắc phục nhược điểm giảm mẫu quá nhanh của Transformer và bảo toàn khoảng cách giữa các tế bào vi mô.
-* **Lớp Adapter Projection:** Chiếu các stage của MiT-B0 về kích thước chuẩn của bộ giải mã $f = [64, 64, 128, 256, 512]$ thông qua `Conv 1×1` + `InstanceNorm` + `LeakyReLU`.
+* **MiT-B0 Encoder (SegFormer NeurIPS 2021):** Sử dụng bộ mã hóa Transformer phân cấp với 4 giai đoạn, số chiều nhúng nhỏ gọn `[32, 64, 160, 256]`. Tỷ lệ giảm không gian của cơ chế Efficient Self-Attention được tinh chỉnh thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì mặc định `[8, 4, 2, 1]`), giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
+* **High-Resolution Stem (`HRStem` tại 128×128):** Nhánh tích chập cục bộ hoạt động song song với Transformer:
+
+  $$
+  \text{Stem}(X) = \text{LeakyReLU}\Big(\text{InstanceNorm}\big(\text{Conv}_{3 \times 3, s=2}(X)\big)\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
+  $$
+
+  Nhánh này bổ sung inductive bias không gian cục bộ ở độ phân giải thực **128×128 (H/2)**, khắc phục nhược điểm giảm mẫu quá nhanh của Transformer và bảo toàn khoảng cách giữa các tế bào vi mô.
+* **Lớp Adapter Projection:** Chiếu các stage của MiT-B0 về kích thước chuẩn của bộ giải mã `f = [64, 64, 128, 256, 512]` thông qua `Conv 1×1` + `InstanceNorm` + `LeakyReLU`.
+
+---
 
 ### 4.2. Cơ chế chú ý Dual-Pooling Squeeze-and-Excitation (`DualPoolingSE`)
 Module chú ý kênh truyền thống chỉ sử dụng `AdaptiveAvgPool2d`, dễ làm lu mờ tín hiệu của các đối tượng cực nhỏ. `DualPoolingSE` kết hợp đồng thời hai cơ chế gom cụm không gian:
-$$\mathbf{z}_{\text{avg}} = \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X)$$
-$$\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big)$$
-$$Y = X \odot \mathbf{s}$$
-* $\mathbf{z}_{\text{avg}}$ nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
-* $\mathbf{z}_{\text{max}}$ bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (<0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
+
+$$
+\begin{aligned}
+\mathbf{z}_{\text{avg}} &= \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X) \\
+\mathbf{s} &= \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big) \\
+Y &= X \odot \mathbf{s}
+\end{aligned}
+$$
+
+* $\mathbf{z}\_{\text{avg}}$ nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
+* $\mathbf{z}\_{\text{max}}$ bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (dưới 0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
+
+---
 
 ### 4.3. High-Resolution SGE & Điều hướng động 5 cấp (5-Level SGDC)
-* **High-Resolution SGE (`SGE`):** Tiếp nhận đặc trưng sâu nhất $x_{4,0}$ ($8 \times 8$) kết hợp với đặc trưng phân giải cao $x_{0,0}$ ($128 \times 128$). Tích hợp cặp toán tử Sobel ($G_x, G_y$) trong khối `EdgeEnhancer` và `BottleneckRefiner` để tạo ra:
+* **High-Resolution SGE (`SGE`):** Tiếp nhận đặc trưng sâu nhất `x4_0` (8×8) kết hợp với đặc trưng phân giải cao `x0_0` (128×128). Tích hợp cặp toán tử Sobel ($G\_x$, $G\_y$) trong khối `EdgeEnhancer` và `BottleneckRefiner` để tạo ra:
   * Bản đồ biên đơn kênh (`Edge Map`) phục vụ tính toán Boundary Loss.
   * Bản đồ hướng dẫn cấu trúc đa kênh (`Guidance Map`, 16 kênh).
-* **5-Level SGDC (`sgdc0` $\rightarrow$ `sgdc4`):** Triển khai tích chập động có hướng dẫn cấu trúc trên toàn bộ 5 bậc phân giải: $128 \times 128$, $64 \times 64$, $32 \times 32$, $16 \times 16$, $8 \times 8$. Bản đồ hướng dẫn được nội suy về kích thước tương ứng để sinh ra trọng số không gian $\mathbf{W}_{\text{spatial}}$ (Sigmoid) và trọng số kênh $\mathbf{W}_{\text{channel}}$ (Softmax), ép mạng tập trung gradient vào ranh giới đối tượng:
-  $$\hat{X}_i = \text{SGDC}_i(X_i, \text{GuidanceMap}_i)$$
+* **5-Level SGDC (`sgdc0` → `sgdc4`):** Triển khai tích chập động có hướng dẫn cấu trúc trên toàn bộ 5 bậc phân giải: 128×128, 64×64, 32×32, 16×16, 8×8. Bản đồ hướng dẫn được nội suy về kích thước tương ứng để sinh ra trọng số không gian $\mathbf{W}\_{\text{spatial}}$ (Sigmoid) và trọng số kênh $\mathbf{W}\_{\text{channel}}$ (Softmax), ép mạng tập trung gradient vào ranh giới đối tượng:
+
+  $$
+  \hat{X}_i = \text{SGDC}_i(X_i, \, \text{GuidanceMap}_i)
+  $$
+
+---
 
 ### 4.4. Bộ giải mã lai bất đối xứng Asymmetric Resolution-Aware Hybrid U-Net++
 Bộ giải mã sử dụng cấu trúc lưới tam giác liên kết tắt dày đặc (Dense Skip Connections) của U-Net++ nhưng được phân tách thành hai miền xử lý bất đối xứng:
-1. **Level 0 ($128 \times 128$ - `SpatialDecoderBlock`):** Áp dụng tại toàn bộ 4 nút giải mã cao nhất ($x_{0,1}, x_{0,2}, x_{0,3}, x_{0,4}$). Cấu trúc gồm hai lớp tích chập không gian chuẩn $3 \times 3$, `InstanceNorm`, `LeakyReLU`, khối chú ý `DualPoolingSE` và kết nối tắt Residual:
-   $$\text{Block}_{0,j}(X) = \text{LeakyReLU}\Big(\text{DP-SE}\big(\text{Conv2}(\text{Conv1}(X))\big) + \text{Shortcut}(X)\Big)$$
+
+1. **Level 0 (128×128 - `SpatialDecoderBlock`):** Áp dụng tại toàn bộ 4 nút giải mã cao nhất (`x0_1`, `x0_2`, `x0_3`, `x0_4`). Cấu trúc gồm hai lớp tích chập không gian chuẩn 3×3, `InstanceNorm`, `LeakyReLU`, khối chú ý `DualPoolingSE` và kết nối tắt Residual:
+
+   $$
+   \text{Block}_{0,j}(X) = \text{LeakyReLU}\Big(\text{DP-SE}\big(\text{Conv2}(\text{Conv1}(X))\big) + \text{Shortcut}(X)\Big)
+   $$
+
    Đảm bảo 100% dung lượng không gian 2D để phân tách ranh giới tế bào hẹp chỉ 1-2 pixel.
-2. **Levels 1..3 ($64 \times 64 \rightarrow 16 \times 16$ - `GhostDecoderBlock`):** Áp dụng khối `SpatialGhostBottleneck` gồm:
-   * Ghost Expansion ($2\times$ kênh trung gian qua phép biến đổi tuyến tính giá rẻ).
-   * Spatial Depthwise Conv $3 \times 3$ thực thụ luôn hoạt động.
+
+2. **Levels 1..3 (64×64 → 16×16 - `GhostDecoderBlock`):** Áp dụng khối `SpatialGhostBottleneck` gồm:
+   * Ghost Expansion (2× kênh trung gian qua phép biến đổi tuyến tính giá rẻ).
+   * Spatial Depthwise Conv 3×3 thực thụ luôn hoạt động.
    * Chú ý kênh `DualPoolingSE`.
    * Ghost Projection về số kênh đích + Residual Shortcut.
-   Cắt giảm tới **70% tham số** ở các tầng ngữ nghĩa nhiều kênh, chống hiện tượng quá khớp (overfitting) hiệu quả.
 
-### 4.5. Compact Multi-Scale Context tại tầng đáy ($x_{4,0}$)
+Cắt giảm tới **70% tham số** ở các tầng ngữ nghĩa nhiều kênh, chống hiện tượng quá khớp (overfitting) hiệu quả.
+
+---
+
+### 4.5. Compact Multi-Scale Context tại tầng đáy (`x4_0`)
 Thay thế khối ASPP cồng kềnh bằng khối ngữ cảnh đa tỷ lệ nhỏ gọn `CompactMultiScaleContext`:
-* Nhánh tích chập $1 \times 1$ tiêu chuẩn.
-* Nhánh tích chập giãn nở nhẹ $3 \times 3$ với $\text{dilation} = 2$.
+* Nhánh tích chập 1×1 tiêu chuẩn.
+* Nhánh tích chập giãn nở nhẹ 3×3 với dilation = 2.
 * Kết hợp phép cộng thặng dư và phép chiếu nén. Cung cấp trường cảm nhận đa tỷ lệ mà không gây hiện tượng méo dạng lưới đặc trưng vi mô.
 
+---
+
 ### 4.6. Cụm đầu ra: MFA Head, CBAM, Adaptive Boundary Gate & Refinement Head
-* **Multi-Scale Feature Aggregation (MFA Head):** Ghép nối hội tụ cả ba nút giải mã cấp cao $x_{0,2}, x_{0,3}, x_{0,4}$:
-  $$F_{\text{fused}} = \text{Conv}_{1 \times 1}\Big(\text{Concat}(x_{0,2}, x_{0,3}, x_{0,4})\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}$$
+* **Multi-Scale Feature Aggregation (MFA Head):** Ghép nối hội tụ cả ba nút giải mã cấp cao `x0_2`, `x0_3`, `x0_4`:
+
+  $$
+  F_{\text{fused}} = \text{Conv}_{1 \times 1}\Big(\text{Concat}(x_{0,2}, x_{0,3}, x_{0,4})\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
+  $$
+
 * **Khối CBAM Attention:** Tinh chỉnh đặc trưng kết hợp Channel Attention và Spatial Attention.
 * **Cổng biên thặng dư thích ứng (`AdaptiveBoundaryGate`):**
-  $$F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)$$
-  Trọng số $\alpha$ được khởi tạo bằng $0$. Quá trình huấn luyện giúp mạng tự động học lượng thông tin biên cần bù đắp một cách mềm dẻo, loại bỏ nguy cơ hàn dính 2 tế bào liền kề thành 1 cá thể.
-* **Refinement Head (`RefinementHead`):** Sử dụng tích chập $3 \times 3$ có học kết hợp nội suy song tuyến để khôi phục mặt nạ từ $128 \times 128$ lên kích thước chuẩn $256 \times 256$, bảo đảm độ mượt của đường biên giải phẫu.
+
+  $$
+  F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)
+  $$
+
+  Trọng số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện giúp mạng tự động học lượng thông tin biên cần bù đắp một cách mềm dẻo, loại bỏ nguy cơ hàn dính 2 tế bào liền kề thành 1 cá thể.
+* **Refinement Head (`RefinementHead`):** Sử dụng tích chập 3×3 có học kết hợp nội suy song tuyến để khôi phục mặt nạ từ 128×128 lên kích thước chuẩn 256×256, bảo đảm độ mượt của đường biên giải phẫu.
 
 ---
 
@@ -182,30 +238,30 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 
 ### 5.1. Bảng so sánh hiệu năng tổng thể trên cả 3 bộ dữ liệu y tế
 
-| Tập dữ liệu (Dataset) | Mô hình (Models) | $\lambda$ (edge_weight) | Ngưỡng $\tau$ (threshold) | Acc (%) ↑ | Dice (%) ↑ | IoU (%) ↑ | Params (M) ↓ | GFLOPs ↓ | PQ (%) ↑ | HD95 (px) ↓ |
+| Tập dữ liệu (Dataset) | Mô hình (Models) | λ (edge_weight) | Ngưỡng τ (threshold) | Acc (%) ↑ | Dice (%) ↑ | IoU (%) ↑ | Params (M) ↓ | GFLOPs ↓ | PQ (%) ↑ | HD95 (px) ↓ |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoNIC** | SGD-Net (Baseline gốc MIDL 2026) | $\lambda = 0.5$ | $\tau = 0.50$ | — | 81.61 | 69.46 | 75.88 | 36.23 | 64.41 | — |
-| *(Tế bào ung thư biểu mô đại trực tràng)* | **PANet (Ours)** | **$\lambda = 0.5$** | **$\tau = 0.50$** | **94.98** | **83.06** | **71.62** | **9.42** | **40.34** | **55.01** | **9.95** |
+| **CoNIC** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 81.61 | 69.46 | 75.88 | 36.23 | 64.41 | — |
+| *(Tế bào ung thư biểu mô đại trực tràng)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **94.98** | **83.06** | **71.62** | **9.42** | **40.34** | **55.01** | **9.95** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc MIDL 2026) | $\lambda = 0.5$ | $\tau = 0.50$ | — | 92.93 | 87.29 | 75.88 | 36.23 | — | — |
-| *(Tổng quát hóa chéo Cross-dataset)* | **PANet (Ours)** | **$\lambda = 0.5$** | **$\tau = 0.85$** | **95.39** | **93.10** | **87.53** | **9.42** | **40.34** | — | **16.42** |
+| **ISIC 2016 & PH2** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 92.93 | 87.29 | 75.88 | 36.23 | — | — |
+| *(Tổng quát hóa chéo Cross-dataset)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.85** | **95.39** | **93.10** | **87.53** | **9.42** | **40.34** | — | **16.42** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **ISIC 2018** | SGD-Net (Baseline gốc MIDL 2026) | $\lambda = 0.5$ | $\tau = 0.50$ | — | 91.41 ± 0.24 | 84.96 ± 0.13 | 75.88 | 36.23 | — | 16.09 |
-| *(5-Fold Cross Validation)* | **PANet (Ours)** | **$\lambda = 0.5$** | **$\tau = 0.50$** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
+| **ISIC 2018** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 91.41 ± 0.24 | 84.96 ± 0.13 | 75.88 | 36.23 | — | 16.09 |
+| *(5-Fold Cross Validation)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
 
 > *\* Trong đó:*  
-> * **$\lambda$ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}} + \lambda \cdot \mathcal{L}_{\text{edge}}$ (chuẩn mực $\lambda = 0.5$ cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
-> * **$\tau$ (threshold):** Ngưỡng nhị phân hóa xác suất đầu ra sigmoid ($\tau = 0.50$ tối ưu cho CoNIC & ISIC 2018; $\tau = 0.85$ tối ưu cho PH2 để lọc sạch viền đen thấu kính vignette).
+> * **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $\mathcal{L}\_{\text{total}} = \mathcal{L}\_{\text{seg}} + \lambda \cdot \mathcal{L}\_{\text{edge}}$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
+> * **τ (threshold):** Ngưỡng nhị phân hóa xác suất đầu ra sigmoid (τ = 0.50 tối ưu cho CoNIC & ISIC 2018; τ = 0.85 tối ưu cho PH2 để lọc sạch viền đen thấu kính vignette).
 
 ---
 
 ### 5.2. Bảng phân tích tiêu trừ (Ablation Study theo format bài báo quốc tế)
 
-| Method | $\lambda$ (edge_weight) | Ngưỡng $\tau$ | Dice (%) ↑ | IoU (%) ↑ | Acc (%) ↑ | HD95 (px) ↓ |
+| Method | λ (edge_weight) | Ngưỡng τ | Dice (%) ↑ | IoU (%) ↑ | Acc (%) ↑ | HD95 (px) ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **PANet (CoNIC)** | **$\lambda = 0.5$** | **$\tau = 0.50$** | **83.06** | **71.62** | **94.98** | **9.95** |
-| **PANet (ISIC 2016 $\rightarrow$ PH2)** | **$\lambda = 0.5$** | **$\tau = 0.85$** | **93.10** | **87.53** | **95.39** | **16.42** |
-| **PANet (ISIC 2018 5-Fold)** | **$\lambda = 0.5$** | **$\tau = 0.50$** | **90.65 ± 0.39** | **84.34 ± 0.56** | **96.04 ± 0.13** | **12.82 ± 0.34** |
+| **PANet (CoNIC)** | **λ = 0.5** | **τ = 0.50** | **83.06** | **71.62** | **94.98** | **9.95** |
+| **PANet (ISIC 2016 → PH2)** | **λ = 0.5** | **τ = 0.85** | **93.10** | **87.53** | **95.39** | **16.42** |
+| **PANet (ISIC 2018 5-Fold)** | **λ = 0.5** | **τ = 0.50** | **90.65 ± 0.39** | **84.34 ± 0.56** | **96.04 ± 0.13** | **12.82 ± 0.34** |
 
 ---
 
@@ -216,7 +272,7 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 2. **Chất lượng phân vùng nhân tế bào vi mô (CoNIC):**
    * **PANet** đạt **83.06% Dice** và **71.62% IoU**, vượt xa mô hình gốc SGD-Net (+1.45% Dice và +2.16% IoU).
    * Điểm nổi bật là độ chính xác ranh giới đạt mức kỷ lục: khoảng cách Hausdorff **HD95 giảm sâu xuống chỉ còn 9.95 px**, Pixel Accuracy đạt **94.98%**, và chỉ số phân vùng cá thể **PQ đạt 55.01%** nhờ sự hỗ trợ của thuật toán Watershed kết hợp bản đồ biên SGE sắc nét.
-3. **Khả năng tổng quát hóa chéo vượt trội (ISIC 2016 $\rightarrow$ PH2):**
+3. **Khả năng tổng quát hóa chéo vượt trội (ISIC 2016 → PH2):**
    * Được huấn luyện thuần túy trên ISIC 2016 và kiểm thử trực tiếp trên PH2, **PANet** đạt **93.10% Dice**, **87.53% IoU**, và **95.39% Acc**, vượt qua cả mô hình cồng kềnh 75.88M của bài báo gốc (92.93% Dice, 87.29% IoU).
 4. **Độ ổn định và tin cậy cao trên ISIC 2018 (5-Fold CV):**
    * **PANet** đạt **90.65 ± 0.39% Dice**, **84.34 ± 0.56% IoU**, **96.04 ± 0.13% Acc**.
@@ -226,14 +282,14 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 
 ### 5.4. Phân tích cơ chế hiệu chuẩn ngưỡng suy luận (Threshold Calibration)
 
-Trong các bài toán phân vùng y tế, ngưỡng nhị phân hóa xác suất đầu ra sigmoid mặc định thường được đặt ở mức $\tau = 0.50$. Tuy nhiên, phân tích thực nghiệm chỉ ra sự khác biệt sâu sắc giữa các bản chất ảnh:
+Trong các bài toán phân vùng y tế, ngưỡng nhị phân hóa xác suất đầu ra sigmoid mặc định thường được đặt ở mức τ = 0.50. Tuy nhiên, phân tích thực nghiệm chỉ ra sự khác biệt sâu sắc giữa các bản chất ảnh:
 
-1. **Tại sao ISIC 2018 và CoNIC tối ưu ở ngưỡng $\tau = 0.50$:**
-   * Tổn thương da trên ISIC 2018 và các nhân tế bào CoNIC có vùng ranh giới chuyển tiếp mờ (fuzzy transition boundaries). Ngưỡng chuẩn $\tau = 0.50$ (hoặc $\tau = 0.40 \sim 0.50$) giúp mô hình thu nhận trọn vẹn rìa ngoài cùng của tế bào và tổn thương. Nếu tăng lên ngưỡng cao (như 0.85), mask bị co cụm quá mức vào tâm, làm sụt giảm điểm Dice và làm tăng sai số biên HD95.
-2. **Tại sao duy nhất ISIC 2016 $\rightarrow$ PH2 cần ngưỡng $\tau = 0.85$:**
+1. **Tại sao ISIC 2018 và CoNIC tối ưu ở ngưỡng τ = 0.50:**
+   * Tổn thương da trên ISIC 2018 và các nhân tế bào CoNIC có vùng ranh giới chuyển tiếp mờ (fuzzy transition boundaries). Ngưỡng chuẩn τ = 0.50 (hoặc τ = 0.40 ~ 0.50) giúp mô hình thu nhận trọn vẹn rìa ngoài cùng của tế bào và tổn thương. Nếu tăng lên ngưỡng cao (như 0.85), mask bị co cụm quá mức vào tâm, làm sụt giảm điểm Dice và làm tăng sai số biên HD95.
+2. **Tại sao duy nhất ISIC 2016 → PH2 cần ngưỡng τ = 0.85:**
    * Tập dữ liệu PH2 được chụp bằng thiết bị soi da lâm sàng Tuebinger Mole Analyzer với thấu kính tiếp xúc hình tròn, tạo ra **4 góc đen đậm bao quanh ảnh (Optical Vignette Effect)**.
-   * Khi mô hình được huấn luyện trên ISIC 2016 (vốn có nền da sáng), mạng học được quy tắc liên kết giữa vùng sắc tố tối màu và tổn thương, dẫn đến việc dự đoán nhầm các pixel ở góc tối ảnh với xác suất yếu $P \in [0.50, 0.75]$.
-   * Ngưỡng hiệu chuẩn **$\tau = 0.85$** đóng vai trò bộ lọc độ tin cậy cao: triệt tiêu 100% các dương tính giả (False Positives) ở 4 góc viền tối, trong khi vùng bệnh lý thật ở trung tâm (với xác suất $P > 0.90$) được bảo toàn nguyên vẹn, giúp Dice tăng vọt từ 89% lên đỉnh cao **93.10%**.
+   * Khi mô hình được huấn luyện trên ISIC 2016 (vốn có nền da sáng), mạng học được quy tắc liên kết giữa vùng sắc tố tối màu và tổn thương, dẫn đến việc dự đoán nhầm các pixel ở góc tối ảnh với xác suất yếu P ∈ [0.50, 0.75].
+   * Ngưỡng hiệu chuẩn **τ = 0.85** đóng vai trò bộ lọc độ tin cậy cao: triệt tiêu 100% các dương tính giả (False Positives) ở 4 góc viền tối, trong khi vùng bệnh lý thật ở trung tâm (với xác suất P > 0.90) được bảo toàn nguyên vẹn, giúp Dice tăng vọt từ 89% lên đỉnh cao **93.10%**.
 
 ---
 
@@ -243,17 +299,21 @@ Dự án tuân thủ nghiêm ngặt các quy chuẩn đánh giá chuẩn mực q
 
 ### 6.1. Các tập dữ liệu chuẩn mực
 * **ISIC 2018 (Skin Lesion):** Kiểm định chéo 5 lần (**5-fold cross-validation**) trên 2.594 ảnh tổn thương da liễu.
-* **ISIC 2016 $\rightarrow$ PH2 (Cross-dataset Generalization):** Huấn luyện trên toàn bộ 900 ảnh ISIC 2016 và kiểm thử trực tiếp trên 200 ảnh lâm sàng PH2 để đánh giá khả năng chống domain shift.
+* **ISIC 2016 → PH2 (Cross-dataset Generalization):** Huấn luyện trên toàn bộ 900 ảnh ISIC 2016 và kiểm thử trực tiếp trên 200 ảnh lâm sàng PH2 để đánh giá khả năng chống domain shift.
 * **CoNIC 2022 (Colon Nuclei):** Phân chia 4.981 ảnh theo tỷ lệ chuẩn **Huấn luyện (70%) : Kiểm định (10%) : Kiểm thử (20%)** bằng `StratifiedShuffleSplit` để tránh rò rỉ dữ liệu giữa các bệnh nhân.
 
 ### 6.2. Tiền xử lý dữ liệu và sinh nhãn đường biên
-Nhãn đường biên ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
-$$\text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})$$
-Toàn bộ ảnh và mặt nạ được đồng bộ về kích thước chuẩn **$256 \times 256$ pixel**.
+Nhãn đường biên ($Y\_{\text{edge}}$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
+
+$$
+\text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})
+$$
+
+Toàn bộ ảnh và mặt nạ được đồng bộ về kích thước chuẩn 256×256 pixel.
 
 ### 6.3. Pipeline nạp dữ liệu và Tăng cường ảnh (`dataset.py`)
-* **Chuẩn hóa ImageNet:** $\text{mean} = (0.485, 0.456, 0.406)$ và $\text{std} = (0.229, 0.224, 0.225)$.
-* **Tăng cường ảnh:** Lật ngang ngẫu nhiên ($p=0.5$), lật dọc ngẫu nhiên ($p=0.5$), xoay góc ngẫu nhiên ($\pm 20^\circ$, $p=0.5$) đồng bộ trên cả ảnh, mặt nạ phân vùng và nhãn đường biên thông qua thư viện `albumentations`.
+* **Chuẩn hóa ImageNet:** mean = (0.485, 0.456, 0.406) và std = (0.229, 0.224, 0.225).
+* **Tăng cường ảnh:** Lật ngang ngẫu nhiên (p = 0.5), lật dọc ngẫu nhiên (p = 0.5), xoay góc ngẫu nhiên (±20°, p = 0.5) đồng bộ trên cả ảnh, mặt nạ phân vùng và nhãn đường biên thông qua thư viện `albumentations`.
 
 ---
 
@@ -265,7 +325,7 @@ Toàn bộ ảnh và mặt nạ được đồng bộ về kích thước chuẩ
 E:\SR-Net/
 ├── architecture/                     # Sơ đồ kiến trúc mô hình chính thức
 │   ├── SGDNet.png                    # Sơ đồ kiến trúc mô hình bài báo gốc (Shi et al., MIDL 2026)
-│   └── PANet.png                     # Sơ đồ kiến trúc mô hình đề xuất mới (PANet)
+│   └── PANet.png                     # Sơ đồ kiến trúc đề xuất PANet (bản phác thảo khái niệm / tượng trưng)
 ├── results/                          # Báo cáo và bảng kết quả thực nghiệm chính thức
 │   └── KẾT QUẢ THỰC NGHIỆM - RESULTS.pdf  # Báo cáo kết quả chi tiết trên 3 bộ dữ liệu
 ├── ideas/                            # Tài liệu nghiên cứu và bài báo khoa học nền tảng
@@ -321,7 +381,7 @@ python train.py \
   --run-name "PANet - 0.5"
 ```
 
-#### 2. Huấn luyện trên tập ISIC 2016 $\rightarrow$ PH2 (Cross-dataset Generalization):
+#### 2. Huấn luyện trên tập ISIC 2016 → PH2 (Cross-dataset Generalization):
 ```bash
 python train.py \
   --config config.yaml \
