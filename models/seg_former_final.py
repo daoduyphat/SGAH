@@ -1004,5 +1004,7 @@ def load_mit_b0_weights(encoder, ckpt_path=None):
 
 # Aliases
 SegFormerFinal = SGDNet
+PA12 = SGDNet
+SegFormerPA12 = SGDNet
 SegFormer8 = SGDNet
 SegFormerUnified = SGDNet

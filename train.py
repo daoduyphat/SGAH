@@ -41,10 +41,11 @@ sys.path.insert(0, SCRIPT_DIR)
 
 def load_model_class(model_name: str = None):
     if model_name:
-        if model_name in ["seg_former_final", "final", "v_final", "best"]:
+        m_lower = str(model_name).lower()
+        if m_lower in ["seg_former_final", "final", "v_final", "best", "pa12", "pa_12", "pa-12", "12"]:
             from seg_former_final import SGDNet
             return SGDNet, "seg_former_final"
-        elif model_name in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
+        elif m_lower in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
             try:
                 from seg_former_8 import SGDNet
                 return SGDNet, "seg_former_8"
