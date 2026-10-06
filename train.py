@@ -42,34 +42,31 @@ sys.path.insert(0, SCRIPT_DIR)
 def load_model_class(model_name: str = None):
     if model_name:
         m_lower = str(model_name).lower()
-        if m_lower in ["seg_former_final", "final", "v_final", "best", "pa12", "pa_12", "pa-12", "12"]:
-            from seg_former_final import SGDNet
-            return SGDNet, "seg_former_final"
-        elif m_lower in ["seg_former_8", "v8", "8", "seg_former_unified", "unified"]:
+        if m_lower in ["seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
             try:
                 from seg_former_8 import SGDNet
                 return SGDNet, "seg_former_8"
             except ImportError:
                 from seg_former_unified import SGDNet
                 return SGDNet, "seg_former_unified"
-        elif model_name in ["seg_former_5", "v5", "5"]:
+        elif m_lower in ["seg_former_5", "v5", "5"]:
             from seg_former_5 import SGDNet
             return SGDNet, "seg_former_5"
-        elif model_name in ["seg_former_4", "v4", "4"]:
+        elif m_lower in ["seg_former_4", "v4", "4"]:
             from seg_former_4 import SGDNet
             return SGDNet, "seg_former_4"
-        elif model_name in ["SRNet", "v1", "1"]:
+        elif m_lower in ["srnet", "v1", "1"]:
             from SRNet import SGDNet
             return SGDNet, "SRNet"
 
-    # Auto-detect theo độ ưu tiên seg_former_final > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
-    for mod_name in ["seg_former_final", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
+    # Auto-detect theo độ ưu tiên seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    for mod_name in ["seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
         try:
             mod = __import__(mod_name, fromlist=["SGDNet"])
             return getattr(mod, "SGDNet"), mod_name
         except ImportError:
             continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_final.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
+    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
 SGDNet, MODEL_SOURCE = load_model_class()
 from dataset import SGDNetDataset, get_transforms     # noqa: E402
@@ -1221,13 +1218,13 @@ def parse_args():
     p.add_argument("--resume-dir", type=str, default=None,
                    help="Path to previous run directory to resume interrupted or remaining folds")
     p.add_argument("--model", type=str, default=None,
-                   help="Model version override: 'final', 'seg_former_8', 'seg_former_5', 'seg_former_4', 'SRNet'")
+                   help="Model version override: '8', 'PA12', 'seg_former_8', 'seg_former_5', 'seg_former_4', 'SRNet'")
     p.add_argument("--tta", action="store_true",
                    help="Enable Test-Time Augmentation (TTA) during test evaluation")
+    p.add_argument("--deep-supervision", action="store_true",
+                   help="Enable multi-level Deep Supervision (mặc định TẮT cho Bản 8 để đạt Dice tối đa)")
     p.add_argument("--no-deep-supervision", action="store_true",
-                   help="Disable multi-level Deep Supervision (mặc định luôn BẬT)")
-    p.add_argument("--deep-supervision", action="store_true", default=None,
-                   help="Enable multi-level Deep Supervision (mặc định luôn BẬT)")
+                   help="Disable multi-level Deep Supervision")
     p.add_argument("--use-boundary-loss", action="store_true",
                    help="Enable Scale-Adaptive Boundary Structure Loss (mặc định dùng BCE + Dice)")
     p.add_argument("--threshold", type=float, default=0.5,
@@ -1250,9 +1247,11 @@ def main():
 
     tr, lw = cfg["training"], cfg["loss_weights"]
 
-    # Deep supervision luôn mặc định BẬT cho Bản 8
-    deep_sup = True
-    if args.no_deep_supervision:
+    # Deep supervision: mặc định TẮT theo Bản 8 nguyên gốc để đạt Dice tối đa
+    deep_sup = False
+    if args.deep_supervision:
+        deep_sup = True
+    elif args.no_deep_supervision:
         deep_sup = False
     elif "deep_supervision" in tr:
         deep_sup = bool(tr["deep_supervision"])
