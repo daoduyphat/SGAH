@@ -36,9 +36,7 @@ from einops import rearrange, einsum
 from timm.layers import DropPath, trunc_normal_
 
 
-# ==============================================================
 # PHẦN 1: MiT-B0 ENCODER (SegFormer NeurIPS 2021)
-# ==============================================================
 
 class DWConv(nn.Module):
     def __init__(self, dim: int):
@@ -238,9 +236,7 @@ class MiTB0Encoder(nn.Module):
         return feats
 
 
-# ==============================================================
 # PHẦN 2: STEM & COMPACT MULTI-SCALE BOTTLENECK
-# ==============================================================
 
 class HRStem(nn.Module):
     """
@@ -312,9 +308,7 @@ class LayerNorm2d(nn.LayerNorm):
         return rearrange(x, 'b h w c -> b c h w').contiguous()
 
 
-# ==============================================================
 # PHẦN 3: SGDC (Structurally-Guided Dynamic Convolution)
-# ==============================================================
 
 class SGDC(nn.Module):
     """
@@ -377,9 +371,7 @@ class SGDC(nn.Module):
         return out
 
 
-# ==============================================================
 # PHẦN 4: HIGH-RESOLUTION SGE (Structural Guidance Extractor)
-# ==============================================================
 
 class EdgeEnhancer(nn.Module):
     def __init__(self, in_ch):
@@ -464,9 +456,7 @@ class SGE(nn.Module):
         return edge_map, guidance
 
 
-# ==============================================================
 # PHẦN 5: DUAL-POOLING SE & GHOST MODULES
-# ==============================================================
 
 class DualPoolingSE(nn.Module):
     """
@@ -561,9 +551,7 @@ class SpatialGhostBottleneck(nn.Module):
         return self.act_out(x + residual)
 
 
-# ==============================================================
 # PHẦN 6: ASYMMETRIC HYBRID DECODER BLOCKS
-# ==============================================================
 
 class SpatialDecoderBlock(nn.Module):
     """
@@ -618,9 +606,7 @@ class GhostDecoderBlock(nn.Module):
         return self.block(x)
 
 
-# ==============================================================
 # PHẦN 7: ATTENTION & REFINEMENT HEADS
-# ==============================================================
 
 class ChannelAttention(nn.Module):
     def __init__(self, in_ch, reduction=16):
@@ -704,9 +690,7 @@ class RefinementHead(nn.Module):
         return self.refine(x)
 
 
-# ==============================================================
 # PHẦN 8: KIẾN TRÚC TỔNG THỂ SGDNet (Unified SOTA - v8)
-# ==============================================================
 
 class SGDNet(nn.Module):
     """
@@ -914,9 +898,7 @@ class SGDNet(nn.Module):
         return out_avg, edge_avg
 
 
-# ==============================================================
 # PHẦN 9: PRETRAINED WEIGHTS
-# ==============================================================
 
 def load_mit_b0_weights(encoder, ckpt_path=None):
     """Nạp trọng số ImageNet-1k chính thức cho MiT-B0 Encoder."""
@@ -1007,5 +989,7 @@ def load_mit_b0_weights(encoder, ckpt_path=None):
 
 
 # Aliases
+PANet = SGDNet
 SegFormer8 = SGDNet
 SegFormerUnified = SGDNet
+

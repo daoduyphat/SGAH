@@ -1,9 +1,9 @@
 """
-train.py - Huấn luyện & đánh giá SGD-Net theo config.yaml
+train.py - Huấn luyện & đánh giá PANet theo config.yaml
 
 Các file cùng cấp:
     ./train.py
-    ./SRNet.py       (định nghĩa SGDNet)
+    ./PANet.py       (định nghĩa SGDNet)
     ./dataset.py     (SGDNetDataset, get_transforms)
     ./config.yaml    (cấu hình dữ liệu + huấn luyện)
 """
@@ -42,13 +42,15 @@ sys.path.insert(0, SCRIPT_DIR)
 def load_model_class(model_name: str = None):
     if model_name:
         m_lower = str(model_name).lower()
-        if m_lower in ["seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
-            try:
-                from seg_former_8 import SGDNet
-                return SGDNet, "seg_former_8"
-            except ImportError:
-                from seg_former_unified import SGDNet
-                return SGDNet, "seg_former_unified"
+        if m_lower in ["panet", "pa_net", "pa-net", "seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
+            for mod_candidate in ["PANet", "seg_former_8", "seg_former_unified"]:
+                try:
+                    mod = __import__(mod_candidate, fromlist=["SGDNet", "PANet"])
+                    cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
+                    if cls is not None:
+                        return cls, mod_candidate
+                except ImportError:
+                    continue
         elif m_lower in ["seg_former_5", "v5", "5"]:
             from seg_former_5 import SGDNet
             return SGDNet, "seg_former_5"
@@ -59,22 +61,22 @@ def load_model_class(model_name: str = None):
             from SRNet import SGDNet
             return SGDNet, "SRNet"
 
-    # Auto-detect theo độ ưu tiên seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
-    for mod_name in ["seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
+    # Auto-detect theo độ ưu tiên PANet > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    for mod_name in ["PANet", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
         try:
-            mod = __import__(mod_name, fromlist=["SGDNet"])
-            return getattr(mod, "SGDNet"), mod_name
+            mod = __import__(mod_name, fromlist=["SGDNet", "PANet"])
+            cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
+            if cls is not None:
+                return cls, mod_name
         except ImportError:
             continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
+    raise ImportError("Không tìm thấy file mô hình nào trong [PANet.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
 SGDNet, MODEL_SOURCE = load_model_class()
 from dataset import SGDNetDataset, get_transforms     # noqa: E402
 
 
-# ============================================================
 # HẰNG SỐ
-# ============================================================
 
 DEFAULT_CONFIG = os.path.join(SCRIPT_DIR, "config.yaml")
 
@@ -99,9 +101,7 @@ VAL_RATIO = 0.1
 POLY_POWER = 0.9
 
 
-# ============================================================
 # SEED
-# ============================================================
 
 def set_seed(seed=42):
     """Cố định seed để kết quả có thể tái lập."""
@@ -122,9 +122,7 @@ def seed_worker(worker_id):
     random.seed(worker_seed)
 
 
-# ============================================================
 # ĐỌC CONFIG
-# ============================================================
 
 def load_config(path):
     """Đọc config.yaml, ghi nhớ thư mục chứa config để phân giải đường dẫn tương đối."""
@@ -155,9 +153,7 @@ def resolve_data_dir(cfg, dataset_name):
     return os.path.normpath(path)
 
 
-# ============================================================
 # DATASET (dùng SGDNetDataset của dataset.py)
-# ============================================================
 
 def get_sized_transforms(subset, image_size):
     """
@@ -297,9 +293,7 @@ def make_kfold_splits(sets, k, seed):
     return splits
 
 
-# ============================================================
 # ĐỘ PHỨC TẠP MÔ HÌNH (Params, GFLOPs) - cột của Table 2
-# ============================================================
 
 def count_params(model):
     """Trả về (tổng số tham số, số tham số huấn luyện được)."""
@@ -339,12 +333,10 @@ def count_gflops(model, device, input_size):
         return None
 
 
-# ============================================================
 # LOSS (Eq. 5): L_total = w_seg * L_seg + w_edge * L_edge
 #   L_seg  = BCE + Dice   (mask phân vùng)
 #   L_edge = Dice         (bản đồ viền của SGE vs mask viền chuẩn)
 # Trọng số lấy từ config.yaml -> loss_weights.
-# ============================================================
 
 def dice_loss_from_logits(logits, targets, smooth=1.0):
     """Dice loss tính theo từng ảnh rồi lấy trung bình. logits: (B,1,H,W)."""
@@ -421,9 +413,7 @@ class SGDNetLoss(nn.Module):
         return total, l_seg.detach(), l_edge.detach()
 
 
-# ============================================================
 # CÁC CHỈ SỐ ĐÁNH GIÁ: Dice, IoU, HD95, PQ
-# ============================================================
 
 @torch.no_grad()
 def batch_dice_iou(logits, targets, thr=0.5, eps=1e-6):
@@ -525,9 +515,7 @@ def pq_single(pred, gt, edge=None):
     return float(iou[matched].sum() / denom) if denom > 0 else float("nan")
 
 
-# ============================================================
 # ĐÁNH GIÁ (validation và test)
-# ============================================================
 
 @torch.no_grad()
 def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=False, use_tta=False, thr=0.5):
@@ -583,9 +571,7 @@ def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=Fa
     return out
 
 
-# ============================================================
 # TRAIN
-# ============================================================
 
 def train_one_epoch(model, loader, criterion, optimizer, scheduler,
                     device, epoch, epochs, tag):
@@ -793,11 +779,9 @@ def plot_training_curves(history, out_path, title=""):
     plt.close()
 
 
-# ============================================================
 # HÌNH ĐỊNH TÍNH (giống Fig. 2 của bài báo)
 # Cột: Original Image | Ground Truth | Ours | Structural Guidance Map | SGE Edge Map
 # (Các cột baseline CTO trong bài báo không tái tạo được vì không có mô hình CTO.)
-# ============================================================
 
 class GuidanceHook:
     """
@@ -919,9 +903,7 @@ def save_all_predictions(model, loader, names, device, out_dir, thr=0.5):
             k += 1
 
 
-# ============================================================
 # CHẠY 1 LẦN HUẤN LUYỆN + ĐÁNH GIÁ (1 fold, hoặc split có sẵn)
-# ============================================================
 
 def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, seed, tag, compute_pq,
             resume_fold_dir=None):
@@ -1059,9 +1041,7 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
     return {"history": history, "test": test, "files": test_ds.file_names}
 
 
-# ============================================================
 # TỔNG HỢP KẾT QUẢ & XUẤT BẢNG GIỐNG BÀI BÁO
-# ============================================================
 
 def summarize(fold_results, metrics):
     """
@@ -1200,9 +1180,7 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
     return caption, paper_df, ablation_df, summ
 
 
-# ============================================================
 # THAM SỐ DÒNG LỆNH
-# ============================================================
 
 def parse_args():
     p = argparse.ArgumentParser(description="Train SGD-Net theo config.yaml")
@@ -1247,9 +1225,7 @@ def parse_args():
     return p.parse_args()
 
 
-# ============================================================
 # MAIN
-# ============================================================
 
 def main():
     args = parse_args()
