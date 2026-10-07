@@ -61,11 +61,11 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Giải pháp trong PANet:** Đột phá bằng cơ chế **Dual-Pooling Squeeze-and-Excitation (`DualPoolingSE`)**:
 
 $$
-\begin{aligned}
-\mathbf{z}_{\text{avg}} &= \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X) \\
-\mathbf{s} &= \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big) \\
-Y &= X \odot \mathbf{s}
-\end{aligned}
+\mathbf{z}_{\text{avg}} = \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X)
+$$
+
+$$
+\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big), \quad Y = X \odot \mathbf{s}
 $$
 
 Phép cộng phối hợp giữa **AvgPool** (nắm bắt bối cảnh toàn cục, khử nhiễu viền tối) và **MaxPool** (bảo toàn tín hiệu cực trị của nhân tế bào vi mô) giúp mô hình tối ưu đồng thời trên cả hai bài toán đối nghịch.
@@ -145,13 +145,12 @@ Kiến trúc **PANet** được tổ chức thành 8 module chức năng chuẩn
 
 ### 4.1. Bộ mã hóa lai MiT-B0 + High-Resolution Stem (HRStem)
 * **MiT-B0 Encoder (SegFormer NeurIPS 2021):** Sử dụng bộ mã hóa Transformer phân cấp với 4 giai đoạn, số chiều nhúng nhỏ gọn `[32, 64, 160, 256]`. Tỷ lệ giảm không gian của cơ chế Efficient Self-Attention được tinh chỉnh thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì mặc định `[8, 4, 2, 1]`), giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
-* **High-Resolution Stem (`HRStem` tại 128×128):** Nhánh tích chập cục bộ hoạt động song song với Transformer:
+* **High-Resolution Stem (`HRStem` tại 128×128):** Nhánh tích chập cục bộ hoạt động song song với Transformer, bổ sung inductive bias không gian cục bộ ở độ phân giải thực **128×128 (H/2)**, khắc phục nhược điểm giảm mẫu quá nhanh của Transformer và bảo toàn khoảng cách giữa các tế bào vi mô:
 
-  $$
-  \text{Stem}(X) = \text{LeakyReLU}\Big(\text{InstanceNorm}\big(\text{Conv}_{3 \times 3, s=2}(X)\big)\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
-  $$
+$$
+\text{Stem}(X) = \text{LeakyReLU}\Big(\text{InstanceNorm}\big(\text{Conv}_{3 \times 3, s=2}(X)\big)\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
+$$
 
-  Nhánh này bổ sung inductive bias không gian cục bộ ở độ phân giải thực **128×128 (H/2)**, khắc phục nhược điểm giảm mẫu quá nhanh của Transformer và bảo toàn khoảng cách giữa các tế bào vi mô.
 * **Lớp Adapter Projection:** Chiếu các stage của MiT-B0 về kích thước chuẩn của bộ giải mã `f = [64, 64, 128, 256, 512]` thông qua `Conv 1×1` + `InstanceNorm` + `LeakyReLU`.
 
 ---
@@ -160,46 +159,44 @@ Kiến trúc **PANet** được tổ chức thành 8 module chức năng chuẩn
 Module chú ý kênh truyền thống chỉ sử dụng `AdaptiveAvgPool2d`, dễ làm lu mờ tín hiệu của các đối tượng cực nhỏ. `DualPoolingSE` kết hợp đồng thời hai cơ chế gom cụm không gian:
 
 $$
-\begin{aligned}
-\mathbf{z}_{\text{avg}} &= \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X) \\
-\mathbf{s} &= \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big) \\
-Y &= X \odot \mathbf{s}
-\end{aligned}
+\mathbf{z}_{\text{avg}} = \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X)
 $$
 
-* $\mathbf{z}\_{\text{avg}}$ nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
-* $\mathbf{z}\_{\text{max}}$ bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (dưới 0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
+$$
+\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big), \quad Y = X \odot \mathbf{s}
+$$
+
+* $\mathbf{z}_{\text{avg}}$: Nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
+* $\mathbf{z}_{\text{max}}$: Bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (dưới 0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
 
 ---
 
 ### 4.3. High-Resolution SGE & Điều hướng động 5 cấp (5-Level SGDC)
-* **High-Resolution SGE (`SGE`):** Tiếp nhận đặc trưng sâu nhất `x4_0` (8×8) kết hợp với đặc trưng phân giải cao `x0_0` (128×128). Tích hợp cặp toán tử Sobel ($G\_x$, $G\_y$) trong khối `EdgeEnhancer` và `BottleneckRefiner` để tạo ra:
+* **High-Resolution SGE (`SGE`):** Tiếp nhận đặc trưng sâu nhất `x4_0` (8×8) kết hợp với đặc trưng phân giải cao `x0_0` (128×128). Tích hợp cặp toán tử Sobel ($G_x$ và $G_y$) trong khối `EdgeEnhancer` và `BottleneckRefiner` để tạo ra:
   * Bản đồ biên đơn kênh (`Edge Map`) phục vụ tính toán Boundary Loss.
   * Bản đồ hướng dẫn cấu trúc đa kênh (`Guidance Map`, 16 kênh).
-* **5-Level SGDC (`sgdc0` → `sgdc4`):** Triển khai tích chập động có hướng dẫn cấu trúc trên toàn bộ 5 bậc phân giải: 128×128, 64×64, 32×32, 16×16, 8×8. Bản đồ hướng dẫn được nội suy về kích thước tương ứng để sinh ra trọng số không gian $\mathbf{W}\_{\text{spatial}}$ (Sigmoid) và trọng số kênh $\mathbf{W}\_{\text{channel}}$ (Softmax), ép mạng tập trung gradient vào ranh giới đối tượng:
+* **5-Level SGDC (`sgdc0` → `sgdc4`):** Triển khai tích chập động có hướng dẫn cấu trúc trên toàn bộ 5 bậc phân giải: 128×128, 64×64, 32×32, 16×16, 8×8. Bản đồ hướng dẫn được nội suy về kích thước tương ứng để sinh ra trọng số không gian $\mathbf{W}_s$ (Sigmoid) và trọng số kênh $\mathbf{W}_c$ (Softmax), ép mạng tập trung gradient vào ranh giới đối tượng:
 
-  $$
-  \hat{X}_i = \text{SGDC}_i(X_i, \, \text{GuidanceMap}_i)
-  $$
+$$
+\hat{X}_i = \text{SGDC}_i(X_i, \, \text{GuidanceMap}_i)
+$$
 
 ---
 
 ### 4.4. Bộ giải mã lai bất đối xứng Asymmetric Resolution-Aware Hybrid U-Net++
 Bộ giải mã sử dụng cấu trúc lưới tam giác liên kết tắt dày đặc (Dense Skip Connections) của U-Net++ nhưng được phân tách thành hai miền xử lý bất đối xứng:
 
-1. **Level 0 (128×128 - `SpatialDecoderBlock`):** Áp dụng tại toàn bộ 4 nút giải mã cao nhất (`x0_1`, `x0_2`, `x0_3`, `x0_4`). Cấu trúc gồm hai lớp tích chập không gian chuẩn 3×3, `InstanceNorm`, `LeakyReLU`, khối chú ý `DualPoolingSE` và kết nối tắt Residual:
+* **Level 0 (128×128 - `SpatialDecoderBlock`):** Áp dụng tại toàn bộ 4 nút giải mã cao nhất (`x0_1`, `x0_2`, `x0_3`, `x0_4`). Cấu trúc gồm hai lớp tích chập không gian chuẩn 3×3, `InstanceNorm`, `LeakyReLU`, khối chú ý `DualPoolingSE` và kết nối tắt Residual, bảo toàn 100% dung lượng không gian 2D để phân tách ranh giới tế bào hẹp chỉ 1-2 pixel:
 
-   $$
-   \text{Block}_{0,j}(X) = \text{LeakyReLU}\Big(\text{DP-SE}\big(\text{Conv2}(\text{Conv1}(X))\big) + \text{Shortcut}(X)\Big)
-   $$
+$$
+\text{Block}_{0,j}(X) = \text{LeakyReLU}\Big(\text{DP-SE}\big(\text{Conv2}(\text{Conv1}(X))\big) + \text{Shortcut}(X)\Big)
+$$
 
-   Đảm bảo 100% dung lượng không gian 2D để phân tách ranh giới tế bào hẹp chỉ 1-2 pixel.
-
-2. **Levels 1..3 (64×64 → 16×16 - `GhostDecoderBlock`):** Áp dụng khối `SpatialGhostBottleneck` gồm:
-   * Ghost Expansion (2× kênh trung gian qua phép biến đổi tuyến tính giá rẻ).
-   * Spatial Depthwise Conv 3×3 thực thụ luôn hoạt động.
-   * Chú ý kênh `DualPoolingSE`.
-   * Ghost Projection về số kênh đích + Residual Shortcut.
+* **Levels 1..3 (64×64 → 16×16 - `GhostDecoderBlock`):** Áp dụng khối `SpatialGhostBottleneck` gồm:
+  * Ghost Expansion (2× kênh trung gian qua phép biến đổi tuyến tính giá rẻ).
+  * Spatial Depthwise Conv 3×3 thực thụ luôn hoạt động.
+  * Chú ý kênh `DualPoolingSE`.
+  * Ghost Projection về số kênh đích + Residual Shortcut.
 
 Cắt giảm tới **70% tham số** ở các tầng ngữ nghĩa nhiều kênh, chống hiện tượng quá khớp (overfitting) hiệu quả.
 
@@ -216,16 +213,16 @@ Thay thế khối ASPP cồng kềnh bằng khối ngữ cảnh đa tỷ lệ nh
 ### 4.6. Cụm đầu ra: MFA Head, CBAM, Adaptive Boundary Gate & Refinement Head
 * **Multi-Scale Feature Aggregation (MFA Head):** Ghép nối hội tụ cả ba nút giải mã cấp cao `x0_2`, `x0_3`, `x0_4`:
 
-  $$
-  F_{\text{fused}} = \text{Conv}_{1 \times 1}\Big(\text{Concat}(x_{0,2}, x_{0,3}, x_{0,4})\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
-  $$
+$$
+F_{\text{fused}} = \text{Conv}_{1 \times 1}\Big(\text{Concat}(x_{0,2}, x_{0,3}, x_{0,4})\Big) \in \mathbb{R}^{B \times 64 \times 128 \times 128}
+$$
 
 * **Khối CBAM Attention:** Tinh chỉnh đặc trưng kết hợp Channel Attention và Spatial Attention.
 * **Cổng biên thặng dư thích ứng (`AdaptiveBoundaryGate`):**
 
-  $$
-  F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)
-  $$
+$$
+F_{\text{gated}} = F_{\text{feat}} + \alpha \cdot \text{Gate}\Big(\text{Concat}\big(F_{\text{feat}}, \, \sigma(\text{EdgeLogits})\big)\Big)
+$$
 
   Trọng số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện giúp mạng tự động học lượng thông tin biên cần bù đắp một cách mềm dẻo, loại bỏ nguy cơ hàn dính 2 tế bào liền kề thành 1 cá thể.
 * **Refinement Head (`RefinementHead`):** Sử dụng tích chập 3×3 có học kết hợp nội suy song tuyến để khôi phục mặt nạ từ 128×128 lên kích thước chuẩn 256×256, bảo đảm độ mượt của đường biên giải phẫu.
@@ -250,7 +247,7 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 | *(5-Fold Cross Validation)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
 
 > *\* Trong đó:*  
-> * **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $\mathcal{L}\_{\text{total}} = \mathcal{L}\_{\text{seg}} + \lambda \cdot \mathcal{L}\_{\text{edge}}$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
+> * **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}} + \lambda \cdot \mathcal{L}_{\text{edge}}$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
 > * **τ (threshold):** Ngưỡng nhị phân hóa xác suất đầu ra sigmoid (τ = 0.50 tối ưu cho CoNIC & ISIC 2018; τ = 0.85 tối ưu cho PH2 để lọc sạch viền đen thấu kính vignette).
 
 ---
@@ -303,7 +300,7 @@ Dự án tuân thủ nghiêm ngặt các quy chuẩn đánh giá chuẩn mực q
 * **CoNIC 2022 (Colon Nuclei):** Phân chia 4.981 ảnh theo tỷ lệ chuẩn **Huấn luyện (70%) : Kiểm định (10%) : Kiểm thử (20%)** bằng `StratifiedShuffleSplit` để tránh rò rỉ dữ liệu giữa các bệnh nhân.
 
 ### 6.2. Tiền xử lý dữ liệu và sinh nhãn đường biên
-Nhãn đường biên ($Y\_{\text{edge}}$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
+Nhãn đường biên ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
 
 $$
 \text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})
