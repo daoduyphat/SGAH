@@ -166,8 +166,8 @@ $$
 \mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big), \quad Y = X \odot \mathbf{s}
 $$
 
-* $\mathbf{z}_{\text{avg}}$: Nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
-* $\mathbf{z}_{\text{max}}$: Bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (dưới 0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
+* $`\mathbf{z}_{\text{avg}}`$: Nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
+* $`\mathbf{z}_{\text{max}}`$: Bảo toàn giá trị kích hoạt cực đại của các nhân tế bào nhỏ (dưới 0.1% diện tích ảnh) trong CoNIC, ngăn ngừa hiện tượng "mù vật thể nhỏ".
 
 ---
 
@@ -246,9 +246,9 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 | **ISIC 2018** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 91.41 ± 0.24 | 84.96 ± 0.13 | 75.88 | 36.23 | — | 16.09 |
 | *(5-Fold Cross Validation)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
 
-> *\* Trong đó:*  
-> * **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}} + \lambda \cdot \mathcal{L}_{\text{edge}}$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
-> * **τ (threshold):** Ngưỡng nhị phân hóa xác suất đầu ra sigmoid (τ = 0.50 tối ưu cho CoNIC & ISIC 2018; τ = 0.85 tối ưu cho PH2 để lọc sạch viền đen thấu kính vignette).
+*\* Trong đó:*  
+* **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $`\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}} + \lambda \cdot \mathcal{L}_{\text{edge}}`$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
+* **τ (threshold):** Ngưỡng nhị phân hóa xác suất đầu ra sigmoid (τ = 0.50 tối ưu cho CoNIC & ISIC 2018; τ = 0.85 tối ưu cho PH2 để lọc sạch viền đen thấu kính vignette).
 
 ---
 
@@ -300,7 +300,7 @@ Dự án tuân thủ nghiêm ngặt các quy chuẩn đánh giá chuẩn mực q
 * **CoNIC 2022 (Colon Nuclei):** Phân chia 4.981 ảnh theo tỷ lệ chuẩn **Huấn luyện (70%) : Kiểm định (10%) : Kiểm thử (20%)** bằng `StratifiedShuffleSplit` để tránh rò rỉ dữ liệu giữa các bệnh nhân.
 
 ### 6.2. Tiền xử lý dữ liệu và sinh nhãn đường biên
-Nhãn đường biên ($Y_{\text{edge}}$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
+Nhãn đường biên ($`Y_{\text{edge}}`$) phục vụ việc huấn luyện module SGE được tạo bằng phép toán hình thái học với độ dày chuẩn 3 pixel:
 
 $$
 \text{Boundary} = \text{Dilate}(\text{Mask}, \mathcal{K}_{3 \times 3}) - \text{Erode}(\text{Mask}, \mathcal{K}_{3 \times 3})
