@@ -1,10 +1,10 @@
-# PANet: Structurally-Guided Dynamic Network with Asymmetric Resolution-Aware Hybrid Architecture for Medical Image Segmentation
+# SG-PANet: Structurally-Guided Dynamic Network with Asymmetric Resolution-Aware Hybrid Architecture for Medical Image Segmentation
 
 ## 1. Giới thiệu tổng quan (Overview)
 
 Phân vùng ảnh y tế (Medical Image Segmentation) đóng vai trò then chốt trong chẩn đoán hỗ trợ máy tính (CAD), từ phát hiện tổn thương ung thư da (Skin Lesion) đến phân định và đếm nhân tế bào ung thư biểu mô đại trực tràng (Colon Nuclei). Trong các cấu trúc mô bệnh học và da liễu lâm sàng, ranh giới giữa các thực thể y tế thường có độ tương phản thấp, bị nhiễu do tạo tác thấu kính quang học hoặc các tế bào nằm chen chúc tiếp xúc trực tiếp với nhau.
 
-Dự án này tập trung nghiên cứu, cải tiến và phát triển kiến trúc mạng nơ-ron sâu **PANet** (**P**roposed **A**rchitecture **Net**work / Structurally-Guided Dynamic Network with Asymmetric Resolution-Aware Hybrid Architecture) được hiện thực hóa tại [`PANet.py`](PANet.py). Mô hình hướng đến việc tối ưu hóa đồng thời:
+Dự án này tập trung nghiên cứu, cải tiến và phát triển kiến trúc mạng nơ-ron sâu **SG-PANet** (**S**tructurally-**G**uided **P**ooling-**A**trous **Net**work / Structurally-Guided Dynamic Network with Asymmetric Resolution-Aware Hybrid Architecture) được hiện thực hóa tại [`SG-PANet.py`](SG-PANet.py). Mô hình hướng đến việc tối ưu hóa đồng thời:
 1. **Độ chính xác ranh giới (Boundary Alignment):** Tách bạch rõ nét các vùng tổn thương mờ nhạt và các nhân tế bào vi mô dính chùm.
 2. **Kích thước siêu nhẹ (Ultra-lightweight Architecture):** Tối ưu hóa số lượng tham số xuống chỉ còn **9.42 triệu tham số (Params)** và **40.34 GFLOPs**, giảm tới **87.6% tham số** so với kiến trúc gốc **SGD-Net** (75.88M tham số, Shi et al., MIDL 2026).
 3. **Hiệu năng toàn diện trên cả 3 bài toán lâm sàng kinh điển:**
@@ -16,7 +16,7 @@ Dự án này tập trung nghiên cứu, cải tiến và phát triển kiến t
 
 ## 2. Lý do và Động lực cải tiến từ bài báo gốc (Motivation & Technical Rationale)
 
-Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: Structurally-Guided Dynamic Network for Medical Image Segmentation"* (Shi et al., MIDL 2026, tài liệu tại [`ideas/shi26a.pdf`](ideas/shi26a.pdf)) đã đề xuất ý tưởng đột phá về việc sử dụng hai module **SGE** (trích xuất bản đồ hướng dẫn cấu trúc) và **SGDC** (tích chập động điều biến đặc trưng). Tuy nhiên, khi đi sâu vào phân tích lý thuyết và kiểm nghiệm thực nghiệm trên các bộ dữ liệu y tế đa dạng, mô hình gốc bộc lộ **6 điểm nghẽn kỹ thuật nghiêm trọng**, tạo nên động lực cốt lõi để chúng tôi thiết kế và phát triển mô hình **PANet**:
+Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: Structurally-Guided Dynamic Network for Medical Image Segmentation"* (Shi et al., MIDL 2026, tài liệu tại [`ideas/shi26a.pdf`](ideas/shi26a.pdf)) đã đề xuất ý tưởng đột phá về việc sử dụng hai module **SGE** (trích xuất bản đồ hướng dẫn cấu trúc) và **SGDC** (tích chập động điều biến đặc trưng). Tuy nhiên, khi đi sâu vào phân tích lý thuyết và kiểm nghiệm thực nghiệm trên các bộ dữ liệu y tế đa dạng, mô hình gốc bộc lộ **6 điểm nghẽn kỹ thuật nghiêm trọng**, tạo nên động lực cốt lõi để chúng tôi thiết kế và phát triển mô hình **SG-PANet**:
 
 ---
 
@@ -25,7 +25,7 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Hậu quả thực tế:**
   * Bộ nhớ GPU đòi hỏi quá lớn, không thể triển khai trên các thiết bị y tế nhúng tại giường bệnh (Point-of-Care devices như máy soi da di động, máy quét tiêu bản siêu âm cầm tay).
   * Với dung lượng tham số khổng lồ trên các tập dữ liệu y tế vốn có quy mô mẫu hạn chế (vài trăm đến vài nghìn ảnh), mô hình gốc rất dễ rơi vào tình trạng quá khớp (overfitting) với miền dữ liệu huấn luyện, làm suy giảm tính tổng quát hóa.
-* **Giải pháp trong PANet:** Thay thế toàn bộ Res2Net-50 bằng bộ mã hóa Transformer phân cấp **MiT-B0** kết hợp các khối **Spatial Ghost Bottleneck** ở các tầng sâu, cắt giảm **87.6% tham số (từ 75.88M xuống còn 9.42M tham số)** trong khi vẫn duy trì và nâng cao độ chính xác.
+* **Giải pháp trong SG-PANet:** Thay thế toàn bộ Res2Net-50 bằng bộ mã hóa Transformer phân cấp **MiT-B0** kết hợp các khối **Spatial Ghost Bottleneck** ở các tầng sâu, cắt giảm **87.6% tham số (từ 75.88M xuống còn 9.42M tham số)** trong khi vẫn duy trì và nâng cao độ chính xác.
 
 ---
 
@@ -36,7 +36,7 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Hậu quả thực tế:** 
   * Trong ảnh mô bệnh học CoNIC, các nhân tế bào ung thư có kích thước siêu nhỏ (chỉ vài pixel) và nằm san sát nhau. Khoảng cách màng tế bào giữa hai cá thể tiếp xúc chỉ rộng từ 1 đến 2 pixel.
   * Việc nén mẫu 4× ngay từ đầu khiến ranh giới hẹp giữa các nhân tế bào bị xóa nhòa, dẫn đến hiện tượng **dính chùm hàng loạt (merging cells)** khi dự đoán, làm sụt giảm nghiêm trọng chỉ số phân định cá thể **Panoptic Quality (PQ)**.
-* **Giải pháp trong PANet:**
+* **Giải pháp trong SG-PANet:**
   1. Xây dựng nhánh tích chập cục bộ **High-Resolution Stem (`HRStem`)** trích xuất đặc trưng thực tại độ phân giải **128×128 (64 kênh)** chạy song song với Transformer, bổ sung inductive bias không gian cục bộ.
   2. Tinh chỉnh `SR_RATIOS = [2, 2, 2, 1]` để bảo toàn số lượng tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
   3. Duy trì khối **`SpatialDecoderBlock` tại Level 0 (128×128)** với hai lớp Conv 3×3 không gian thực thụ, đảm bảo 100% độ phân giải để thuật toán Watershed phân tách chuẩn xác từng cá thể nhân tế bào.
@@ -48,7 +48,7 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Hậu quả thực tế:**
   * Trong phân vùng ảnh y tế, do độ phân giải ảnh cao (256×256) và các phép tính đặc trưng đa tầng phức tạp, bộ nhớ GPU bắt buộc phải giới hạn kích thước batch ở mức nhỏ (thường là B = 8).
   * Khi batch size nhỏ, giá trị trung bình và phương sai của từng batch bị dao động cực kỳ mạnh giữa các lần lặp (statistical noise). Điều này khiến gradient bị rung lắc dữ dội, mô hình khó hội tụ về điểm tối ưu toàn cục và đặc biệt nhạy cảm, dễ sụp đổ hiệu năng khi kiểm thử trên miền dữ liệu của bệnh viện khác (Domain Shift).
-* **Giải pháp trong PANet:** Chuyển đổi toàn diện sang chuẩn hóa **`InstanceNorm2d`** kết hợp hàm kích hoạt **`LeakyReLU(negative_slope=0.01)`** theo nguyên lý **nnU-Net**. InstanceNorm tính toán chuẩn hóa hoàn toàn độc lập trên từng kênh của từng ảnh riêng lẻ, độc lập 100% với kích thước batch, đem lại độ ổn định toán học tuyệt đối và khả năng kháng domain shift vượt trội.
+* **Giải pháp trong SG-PANet:** Chuyển đổi toàn diện sang chuẩn hóa **`InstanceNorm2d`** kết hợp hàm kích hoạt **`LeakyReLU(negative_slope=0.01)`** theo nguyên lý **nnU-Net**. InstanceNorm tính toán chuẩn hóa hoàn toàn độc lập trên từng kênh của từng ảnh riêng lẻ, độc lập 100% với kích thước batch, đem lại độ ổn định toán học tuyệt đối và khả năng kháng domain shift vượt trội.
 
 ---
 
@@ -58,7 +58,7 @@ Kiến trúc gốc được công bố trong bài báo học thuật *"SGD-Net: 
 * **Hậu quả thực tế:**
   * **Trên CoNIC:** Khi tính trung bình trên toàn bộ bức ảnh 256×256, giá trị kích hoạt của một nhân tế bào tí hon (chỉ chiếm dưới 0.1% diện tích ảnh) bị chia nhỏ và triệt tiêu về gần 0. Mô hình rơi vào trạng thái **"mù vật thể nhỏ"**, bỏ sót các tế bào đơn lẻ hoặc tế bào nằm rải rác ở rìa.
   * **Trên ISIC 2016 → PH2:** Ảnh soi da PH2 được chụp qua thấu kính Tuebinger Mole Analyzer tạo ra 4 góc đen hình vòm (optical vignette effect). Nếu chỉ dùng MaxPool thì các góc đen hoặc nhiễu cục bộ bị phóng đại sai lệch.
-* **Giải pháp trong PANet:** Đột phá bằng cơ chế **Dual-Pooling Squeeze-and-Excitation (`DualPoolingSE`)**:
+* **Giải pháp trong SG-PANet:** Đột phá bằng cơ chế **Dual-Pooling Squeeze-and-Excitation (`DualPoolingSE`)**:
 
 $$
 \mathbf{z}_{\text{avg}} = \text{AdaptiveAvgPool2d}(X), \quad \mathbf{z}_{\text{max}} = \text{AdaptiveMaxPool2d}(X)
@@ -82,7 +82,7 @@ F_{\text{mod}} = F \odot (1.0 + \text{EdgeMap})
 $$
 
 * **Hậu quả thực tế:** Phép nhân trực tiếp là một cơ chế khuếch đại thô (hard modulation). Tại các vùng ranh giới tiếp xúc giữa hai nhân tế bào nằm sát nhau, việc nhân biên làm tăng vọt giá trị kích hoạt tại khe rãnh màng tế bào, vô tình **hàn dính hai nhân tế bào lại thành một khối duy nhất**, làm hỏng hoàn toàn việc phân tách đối tượng.
-* **Giải pháp trong PANet:**
+* **Giải pháp trong SG-PANet:**
   1. Mở rộng thành **5-Level SGDC hoàn chỉnh (`sgdc0` → `sgdc4`)** điều biến đặc trưng trên toàn bộ 5 bậc kích thước từ 128×128 đến 8×8.
   2. Sáng tạo cổng **`AdaptiveResidualBoundaryGate`** với cơ chế thặng dư mềm có học:
 
@@ -99,7 +99,7 @@ Tham số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện gi
 * **Hậu quả thực tế:**
   * Tỷ lệ dilation quá lớn tại đáy mạng làm bước nhảy lấy mẫu vượt ra ngoài ranh giới của các thực thể nhỏ, tạo ra hiện tượng **méo lưới đặc trưng (gridding artifacts)**.
   * Phóng to song tuyến thuần túy làm mờ nhạt đường biên và tạo răng cưa thô ở ranh giới tổn thương.
-* **Giải pháp trong PANet:** 
+* **Giải pháp trong SG-PANet:** 
   1. Thay thế ASPP bằng **`CompactMultiScaleContext`** với nhánh giãn nở nhỏ gọn (dilation = 1, 2) trên lưới 8×8, mở rộng trường cảm nhận an toàn mà không làm méo đặc trưng cục bộ.
   2. Thiết kế khối **`RefinementHead`** sử dụng tích chập 3×3 có trọng số học được kết hợp nội suy, khôi phục mặt nạ sắc nét từ 128×128 lên kích thước gốc 256×256.
 
@@ -114,17 +114,17 @@ Tham số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện gi
 </p>
 
 <p align="center">
-  <img src="architecture/PANet.png" alt="Kiến trúc đề xuất PANet" width="95%"/>
+  <img src="architecture/SG-SG-PANet.png" alt="Kiến trúc đề xuất SG-PANet" width="95%"/>
   <br>
-  <em>Hình 2: Sơ đồ kiến trúc mô hình đề xuất PANet (MiT-B0 + HRStem + 5-level SGDC + Asymmetric Hybrid UNet++ + DP-SE + Adaptive Boundary Gate).</em>
+  <em>Hình 2: Sơ đồ kiến trúc mô hình đề xuất SG-PANet (MiT-B0 + HRStem + 5-level SGDC + Asymmetric Hybrid UNet++ + DP-SE + Adaptive Boundary Gate).</em>
 </p>
 
 > [!NOTE]
-> **Lưu ý về sơ đồ kiến trúc PANet (`architecture/PANet.png`):** Sơ đồ kiến trúc trên hiện mang tính chất khái niệm / tượng trưng (conceptual diagram) nhằm trực quan hóa tổng thể luồng xử lý và các khối cải tiến, chưa hoàn thiện 100% về mặt thiết kế đồ họa xuất bản. Mọi chi tiết kiến trúc, tham số và kết nối chuẩn xác tuyệt đối được hiện thực hóa đầy đủ trong mã nguồn [`PANet.py`](PANet.py).
+> **Lưu ý về sơ đồ kiến trúc SG-PANet (`architecture/SG-SG-PANet.png`):** Sơ đồ kiến trúc trên hiện mang tính chất khái niệm / tượng trưng (conceptual diagram) nhằm trực quan hóa tổng thể luồng xử lý và các khối cải tiến, chưa hoàn thiện 100% về mặt thiết kế đồ họa xuất bản. Mọi chi tiết kiến trúc, tham số và kết nối chuẩn xác tuyệt đối được hiện thực hóa đầy đủ trong mã nguồn [`SG-PANet.py`](SG-PANet.py).
 
 ### Bảng so sánh tổng quan đối đầu (Head-to-Head Architectural Comparison)
 
-| Đặc tính kỹ thuật | SGD-Net (Bài báo gốc MIDL 2026) | PANet (Đề xuất tại `PANet.py`) | Ý nghĩa và Lợi ích kỹ thuật |
+| Đặc tính kỹ thuật | SGD-Net (Bài báo gốc MIDL 2026) | SG-PANet (Đề xuất tại `SG-PANet.py`) | Ý nghĩa và Lợi ích kỹ thuật |
 | :--- | :--- | :--- | :--- |
 | **Xương sống (Backbone)** | Res2Net-50 (Pure CNN) | **MiT-B0 + High-Resolution Stem (HRStem)** | Vừa bao quát ngữ cảnh toàn cục (Transformer), vừa bảo toàn chi tiết vi mô (Local CNN inductive bias). |
 | **Số tham số (Params)** | **75.88M** tham số | **9.42M** tham số | **Giảm 87.6% tham số (nhẹ hơn 8 lần)**, tối ưu cho thiết bị nhúng và GPU y tế. |
@@ -139,9 +139,9 @@ Tham số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện gi
 
 ---
 
-## 4. Chi tiết thiết kế và Hiện thực hóa kỹ thuật trong `PANet.py`
+## 4. Chi tiết thiết kế và Hiện thực hóa kỹ thuật trong `SG-PANet.py`
 
-Kiến trúc **PANet** được tổ chức thành 8 module chức năng chuẩn mực trong [`PANet.py`](PANet.py):
+Kiến trúc **SG-PANet** được tổ chức thành 8 module chức năng chuẩn mực trong [`SG-PANet.py`](SG-PANet.py):
 
 ### 4.1. Bộ mã hóa lai MiT-B0 + High-Resolution Stem (HRStem)
 * **MiT-B0 Encoder (SegFormer NeurIPS 2021):** Sử dụng bộ mã hóa Transformer phân cấp với 4 giai đoạn, số chiều nhúng nhỏ gọn `[32, 64, 160, 256]`. Tỷ lệ giảm không gian của cơ chế Efficient Self-Attention được tinh chỉnh thành **`SR_RATIOS = [2, 2, 2, 1]`** (thay vì mặc định `[8, 4, 2, 1]`), giữ lại số lượng visual tokens lớn gấp 4 lần ở Stage 1 và gấp 2 lần ở Stage 2.
@@ -238,13 +238,13 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 | Tập dữ liệu (Dataset) | Mô hình (Models) | λ (edge_weight) | Ngưỡng τ (threshold) | Acc (%) ↑ | Dice (%) ↑ | IoU (%) ↑ | Params (M) ↓ | GFLOPs ↓ | PQ (%) ↑ | HD95 (px) ↓ |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoNIC** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 81.61 | 69.46 | 75.88 | 36.23 | 64.41 | — |
-| *(Tế bào ung thư biểu mô đại trực tràng)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **94.98** | **83.06** | **71.62** | **9.42** | **40.34** | **55.01** | **9.95** |
+| *(Tế bào ung thư biểu mô đại trực tràng)* | **SG-PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **94.98** | **83.06** | **71.62** | **9.42** | **40.34** | **55.01** | **9.95** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2016 & PH2** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 92.93 | 87.29 | 75.88 | 36.23 | — | — |
-| *(Tổng quát hóa chéo Cross-dataset)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.85** | **95.39** | **93.10** | **87.53** | **9.42** | **40.34** | — | **16.42** |
+| *(Tổng quát hóa chéo Cross-dataset)* | **SG-PANet (Ours)** | **λ = 0.5** | **τ = 0.85** | **95.39** | **93.10** | **87.53** | **9.42** | **40.34** | — | **16.42** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **ISIC 2018** | SGD-Net (Baseline gốc MIDL 2026) | λ = 0.5 | τ = 0.50 | — | 91.41 ± 0.24 | 84.96 ± 0.13 | 75.88 | 36.23 | — | 16.09 |
-| *(5-Fold Cross Validation)* | **PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
+| *(5-Fold Cross Validation)* | **SG-PANet (Ours)** | **λ = 0.5** | **τ = 0.50** | **96.04 ± 0.13** | **90.65 ± 0.39** | **84.34 ± 0.56** | **9.42** | **40.34** | — | **12.82 ± 0.34** |
 
 *\* Trong đó:*  
 * **λ (edge_weight):** Trọng số mất mát biên SGE Loss trong hàm tối ưu $`\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{seg}} + \lambda \cdot \mathcal{L}_{\text{edge}}`$ (chuẩn mực λ = 0.5 cân bằng hoàn hảo giữa phân vùng lõi và ranh giới).  
@@ -256,23 +256,23 @@ Dữ liệu thực nghiệm dưới đây được tổng hợp và đối chi�
 
 | Method | λ (edge_weight) | Ngưỡng τ | Dice (%) ↑ | IoU (%) ↑ | Acc (%) ↑ | HD95 (px) ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **PANet (CoNIC)** | **λ = 0.5** | **τ = 0.50** | **83.06** | **71.62** | **94.98** | **9.95** |
-| **PANet (ISIC 2016 → PH2)** | **λ = 0.5** | **τ = 0.85** | **93.10** | **87.53** | **95.39** | **16.42** |
-| **PANet (ISIC 2018 5-Fold)** | **λ = 0.5** | **τ = 0.50** | **90.65 ± 0.39** | **84.34 ± 0.56** | **96.04 ± 0.13** | **12.82 ± 0.34** |
+| **SG-PANet (CoNIC)** | **λ = 0.5** | **τ = 0.50** | **83.06** | **71.62** | **94.98** | **9.95** |
+| **SG-PANet (ISIC 2016 → PH2)** | **λ = 0.5** | **τ = 0.85** | **93.10** | **87.53** | **95.39** | **16.42** |
+| **SG-PANet (ISIC 2018 5-Fold)** | **λ = 0.5** | **τ = 0.50** | **90.65 ± 0.39** | **84.34 ± 0.56** | **96.04 ± 0.13** | **12.82 ± 0.34** |
 
 ---
 
 ### 5.3. Phân tích kết quả thực nghiệm
 
 1. **Hiệu năng vượt trội với kích thước siêu nhẹ:**
-   * Mô hình đề xuất **PANet** chỉ sử dụng **9.42M tham số** (nhẹ hơn **8 lần** so với mô hình gốc 75.88M), độ phức tạp tính toán duy trì ở mức **40.34 GFLOPs**, hoàn toàn tương thích để triển khai thực tế trên các thiết bị y tế biên.
+   * Mô hình đề xuất **SG-PANet** chỉ sử dụng **9.42M tham số** (nhẹ hơn **8 lần** so với mô hình gốc 75.88M), độ phức tạp tính toán duy trì ở mức **40.34 GFLOPs**, hoàn toàn tương thích để triển khai thực tế trên các thiết bị y tế biên.
 2. **Chất lượng phân vùng nhân tế bào vi mô (CoNIC):**
-   * **PANet** đạt **83.06% Dice** và **71.62% IoU**, vượt xa mô hình gốc SGD-Net (+1.45% Dice và +2.16% IoU).
+   * **SG-PANet** đạt **83.06% Dice** và **71.62% IoU**, vượt xa mô hình gốc SGD-Net (+1.45% Dice và +2.16% IoU).
    * Điểm nổi bật là độ chính xác ranh giới đạt mức kỷ lục: khoảng cách Hausdorff **HD95 giảm sâu xuống chỉ còn 9.95 px**, Pixel Accuracy đạt **94.98%**, và chỉ số phân vùng cá thể **PQ đạt 55.01%** nhờ sự hỗ trợ của thuật toán Watershed kết hợp bản đồ biên SGE sắc nét.
 3. **Khả năng tổng quát hóa chéo vượt trội (ISIC 2016 → PH2):**
-   * Được huấn luyện thuần túy trên ISIC 2016 và kiểm thử trực tiếp trên PH2, **PANet** đạt **93.10% Dice**, **87.53% IoU**, và **95.39% Acc**, vượt qua cả mô hình cồng kềnh 75.88M của bài báo gốc (92.93% Dice, 87.29% IoU).
+   * Được huấn luyện thuần túy trên ISIC 2016 và kiểm thử trực tiếp trên PH2, **SG-PANet** đạt **93.10% Dice**, **87.53% IoU**, và **95.39% Acc**, vượt qua cả mô hình cồng kềnh 75.88M của bài báo gốc (92.93% Dice, 87.29% IoU).
 4. **Độ ổn định và tin cậy cao trên ISIC 2018 (5-Fold CV):**
-   * **PANet** đạt **90.65 ± 0.39% Dice**, **84.34 ± 0.56% IoU**, **96.04 ± 0.13% Acc**.
+   * **SG-PANet** đạt **90.65 ± 0.39% Dice**, **84.34 ± 0.56% IoU**, **96.04 ± 0.13% Acc**.
    * Sai số đường biên giải phẫu được cải thiện rõ rệt: **HD95 đạt 12.82 ± 0.34 px** (giảm hơn **3.27 pixel** so với mức 16.09 px của SGD-Net gốc), chứng minh khả năng bám sát đường viền tổn thương da liễu vượt trội.
 
 ---
@@ -322,7 +322,7 @@ Toàn bộ ảnh và mặt nạ được đồng bộ về kích thước chuẩ
 E:\SR-Net/
 ├── architecture/                     # Sơ đồ kiến trúc mô hình chính thức
 │   ├── SGDNet.png                    # Sơ đồ kiến trúc mô hình bài báo gốc (Shi et al., MIDL 2026)
-│   └── PANet.png                     # Sơ đồ kiến trúc đề xuất PANet (bản phác thảo khái niệm / tượng trưng)
+│   └── SG-PANet.png                     # Sơ đồ kiến trúc đề xuất SG-PANet (bản phác thảo khái niệm / tượng trưng)
 ├── results/                          # Báo cáo và bảng kết quả thực nghiệm chính thức
 │   └── KẾT QUẢ THỰC NGHIỆM - RESULTS.pdf  # Báo cáo kết quả chi tiết trên 3 bộ dữ liệu
 ├── ideas/                            # Tài liệu nghiên cứu và bài báo khoa học nền tảng
@@ -336,7 +336,7 @@ E:\SR-Net/
 ├── SGDC-main/                        # Kho lưu trữ module gốc từ tác giả bài báo
 ├── config.yaml                       # File cấu hình tập trung siêu tham số huấn luyện
 ├── dataset.py                        # Dataset class và pipeline Albumentations
-├── PANet.py                          # Cài đặt chính thức kiến trúc mô hình đề xuất PANet
+├── SG-PANet.py                          # Cài đặt chính thức kiến trúc mô hình đề xuất SG-PANet
 ├── train.py                          # Kịch bản huấn luyện, kiểm định chéo và xuất bảng kết quả
 ├── requirements.txt                  # Danh mục thư viện Python phụ thuộc
 └── README.md                         # Tài liệu hướng dẫn nghiên cứu và triển khai
@@ -362,20 +362,20 @@ pip install -r requirements.txt
 
 ### 7.3. Lệnh huấn luyện và Đánh giá (Training & Evaluation)
 
-File `train.py` tự động nhận diện kiến trúc `PANet.py`, hỗ trợ cơ chế nạp lại trọng số khi bị ngắt quãng, tự động vẽ đồ thị học tập và xuất bảng báo cáo Excel (`paper_results.xlsx`) và Markdown (`paper_table.md`):
+File `train.py` tự động nhận diện kiến trúc `SG-PANet.py`, hỗ trợ cơ chế nạp lại trọng số khi bị ngắt quãng, tự động vẽ đồ thị học tập và xuất bảng báo cáo Excel (`paper_results.xlsx`) và Markdown (`paper_table.md`):
 
 #### 1. Huấn luyện trên tập ISIC 2018 (5-Fold Cross Validation):
 ```bash
 python train.py \
   --config config.yaml \
   --dataset isic2018 \
-  --model PANet \
+  --model SG_PANet \
   --batch-size 8 \
   --epochs 50 \
   --kfold 5 \
   --edge-weight 0.5 \
   --threshold 0.5 \
-  --run-name "PANet - 0.5"
+  --run-name "SG-PANet - 0.5"
 ```
 
 #### 2. Huấn luyện trên tập ISIC 2016 → PH2 (Cross-dataset Generalization):
@@ -383,12 +383,12 @@ python train.py \
 python train.py \
   --config config.yaml \
   --dataset cross_dataset \
-  --model PANet \
+  --model SG_PANet \
   --batch-size 8 \
   --epochs 50 \
   --edge-weight 0.5 \
   --threshold 0.85 \
-  --run-name "PANet - 0.85"
+  --run-name "SG-PANet - 0.85"
 ```
 
 #### 3. Huấn luyện trên tập CoNIC 2022 (Nuclear Segmentation):
@@ -396,13 +396,13 @@ python train.py \
 python train.py \
   --config config.yaml \
   --dataset conic \
-  --model PANet \
+  --model SG_PANet \
   --batch-size 8 \
   --epochs 50 \
   --edge-weight 0.5 \
   --threshold 0.5 \
   --compute-pq \
-  --run-name "PANet - 0.5"
+  --run-name "SG-PANet - 0.5"
 ```
 
 ---
