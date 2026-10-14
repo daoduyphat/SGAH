@@ -1,0 +1,5 @@
+Configuration,Edge Weight,Ablation Description
+M1: Full Proposed SG-PANet (SOTA),0.5,Mô hình đề xuất đầy đủ: DP-SE + Light-ASPP + ABG + SGE Loss (lambda=0.5)
+M2: SG-PANet w/o Edge Supervision,0.0,Bóc tách hàm mất mát biên: Đặt lambda = 0.0
+M3: SG-PANet w/o Adaptive Boundary Gate,0.5,Bóc tách cổng điều hòa biên: Bỏ qua ABG
+M4: SG-PANet with Standard SE (No MaxPool),0.5,"Bóc tách Dual-Pooling: Chỉ dùng AvgPool, loại bỏ MaxPool"
