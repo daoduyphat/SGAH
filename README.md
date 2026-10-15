@@ -65,7 +65,7 @@ $$
 $$
 
 $$
-\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big), \quad Y = X \odot \mathbf{s}
+\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \mathbf{z}_{\text{avg}}\big) + \mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \mathbf{z}_{\text{max}}\big)\Big), \quad Y = X \odot \mathbf{s}
 $$
 
 Phép cộng phối hợp giữa **AvgPool** (nắm bắt bối cảnh toàn cục, khử nhiễu viền tối) và **MaxPool** (bảo toàn tín hiệu cực trị của nhân tế bào vi mô) giúp mô hình tối ưu đồng thời trên cả hai bài toán đối nghịch.
@@ -114,13 +114,55 @@ Tham số $\alpha$ được khởi tạo bằng 0. Quá trình huấn luyện gi
 </p>
 
 <p align="center">
-  <img src="architecture/SG-SG-PANet.png" alt="Kiến trúc đề xuất SG-PANet" width="95%"/>
+  <img src="architecture/SG-PANet.png" alt="Kiến trúc đề xuất SG-PANet (Bản Final)" width="98%"/>
   <br>
-  <em>Hình 2: Sơ đồ kiến trúc mô hình đề xuất SG-PANet (MiT-B0 + HRStem + 5-level SGDC + Asymmetric Hybrid UNet++ + DP-SE + Adaptive Boundary Gate).</em>
+  <em>Hình 2: Sơ đồ kiến trúc tổng thể SG-PANet (Bản Final chuẩn xuất bản IEEE Transactions on Medical Imaging).</em>
 </p>
 
-> [!NOTE]
-> **Lưu ý về sơ đồ kiến trúc SG-PANet (`architecture/SG-SG-PANet.png`):** Sơ đồ kiến trúc trên hiện mang tính chất khái niệm / tượng trưng (conceptual diagram) nhằm trực quan hóa tổng thể luồng xử lý và các khối cải tiến, chưa hoàn thiện 100% về mặt thiết kế đồ họa xuất bản. Mọi chi tiết kiến trúc, tham số và kết nối chuẩn xác tuyệt đối được hiện thực hóa đầy đủ trong mã nguồn [`SG-PANet.py`](SG-PANet.py).
+> **Các Module cốt lõi (Key Modules) trong SG-PANet (Hình 2):**
+> * **CMSC (Compact Multi-Scale Context):** Thu nhận bối cảnh đa tỷ lệ với dilation an toàn $r \in \{1, 2\}$ tại tầng đáy phân giải $8 \times 8 \times 512$, triệt tiêu hiện tượng méo lưới đặc trưng (gridding artifacts).
+> * **HR-Stem:** Nhánh tích chập cục bộ độ phân giải siêu nét ($128 \times 128 \times 64$, stride 2) chạy song song với bộ mã hóa Transformer MiT-B0.
+> * **HR-SGE Module ($128 \times 128$):** Tổng hợp đặc trưng nông $x_{0,0}$ và đặc trưng ngữ cảnh sâu $x_{4,0}$ qua Sobel Edge Enhancer và Bottleneck Refiner, xuất đồng thời Guidance Map $G$ (16 kênh) và Edge Map $E$ (1 kênh).
+> * **5-Level SGDC (Conditioning $0 \dots 4$):** Điều biến cấu trúc thích ứng động trên 5 bậc phân giải từ $128 \times 128$ xuống $8 \times 8$.
+> * **Spatial Block (Level 0):** Dual Conv $3\times3$ + DP-SE + Residual Shortcut tại 4 node giải mã cao nhất ($128 \times 128$), bảo tồn màng tế bào vi mô $1-2$ pixel.
+> * **Ghost Block (Levels 1..3):** SpatialGhostBottleneck (DWConv $3\times3$) + DP-SE tại các node sâu, cắt giảm 70% tham số giải mã.
+> * **DP-SE:** Dual-Pooling SE kết hợp song song AvgPool và MaxPool để đồng thời khử nhiễu viền thấu kính và bảo toàn nhân tế bào vi mô.
+> * **ABG (Adaptive Residual Boundary Gate):** Cổng điều biến biên thặng dư mềm với tham số học $\alpha$ ($\alpha_{\text{init}}=0$), ngăn ngừa hàn dính các tế bào nằm sát nhau.
+> * **Bảng chú thích trực quan (Visual Notation Legend):** Quy chuẩn mã màu tại thanh chú thích đáy hình: Encoder Tensor (Xanh dương), Spatial Block (Tím đậm), Ghost Block (Tím nhạt), SGDC Conditioning (Vàng), Đường Upsample (Mũi tên tím), Luồng Guidance & Biên (Mũi tên cam nét đứt).
+
+---
+
+<p align="center">
+  <img src="architecture/SGE.png" alt="Sơ đồ chi tiết HR-SGE" width="95%"/>
+  <br>
+  <em>Hình 3: Sơ đồ kiến trúc chi tiết Bộ trích xuất hướng dẫn cấu trúc độ phân giải cao HR-SGE (High-Resolution Structural Guidance Extractor - Bản Final).</em>
+</p>
+
+> **Quy trình xử lý trong HR-SGE (Hình 3):**
+> 1. Tiếp nhận đặc trưng nông $x_{0,0}$ ($64 \times 128 \times 128$) qua $\text{Conv}1\times1 + \text{IN} + \text{LReLU}$ và đặc trưng sâu $x_{4,0}$ ($512 \times 8 \times 8$) qua $\text{Conv}1\times1 + \text{Up}(\times 16)$.
+> 2. Hợp nhất hai luồng qua phép cộng phần tử $\oplus$, dẫn vào khối **Edge Enhancer** kết hợp $\text{Conv}3\times3 \oplus \text{Sobel Gradient}$ nhằm khuếch đại gradient ranh giới giải phẫu.
+> 3. Tinh chỉnh đặc trưng qua khối **Bottleneck Refiner** ($\text{DWConv}3\times3 + \text{Conv}1\times1 + \text{Residual}$).
+> 4. Xuất song song hai luồng chuyên biệt:
+>    * **Guidance Map ($G$):** Chiếu qua $\text{Conv}3\times3 + \text{IN} + \text{LReLU}$ thành tensor 16 kênh ($16 \times 128 \times 128$) chuyển tiếp đến 5 khối $\text{SGDC}_0 \dots \text{SGDC}_4$.
+>    * **Edge Map ($E$):** Chiếu qua $\text{Conv}1\times1$ thành tensor đơn kênh ($1 \times 128 \times 128$) phục vụ giám sát Boundary Loss và cung cấp prior cho cổng ABG.
+
+---
+
+<p align="center">
+  <img src="architecture/SGDC.png" alt="Sơ đồ chi tiết SGDC" width="98%"/>
+  <br>
+  <em>Hình 4: Sơ đồ kiến trúc chi tiết Khối tích chập động có hướng dẫn cấu trúc SGDC (Structurally-Guided Dynamic Convolution - Bản Final).</em>
+</p>
+
+> **Quy trình điều biến 3 nhân tố trong SGDC (Hình 4):**
+> 1. Guidance Map $G$ được nội suy và chiếu kênh bằng $\text{Resize} + \text{Conv}1\times1$ để đồng bộ kích thước $(C_i \times H_i \times W_i)$, sau đó cộng phần tử $\oplus$ với đặc trưng encoder $x_i$.
+> 2. Khối **Attention & Kernel Generator** ($\text{Conv}1\times1$) tách 3 luồng điều biến song song:
+>    * **Spatial Gate ($\text{attn}_1$):** Chuẩn hóa qua hàm Sigmoid để định vị vùng ranh giới hình thái trọng yếu.
+>    * **Channel Attention ($\text{attn}_2$):** Chuẩn hóa qua hàm Softmax để tái định lượng trọng số kênh đặc trưng.
+>    * **Dynamic Kernel Generator:** Sinh ngân hàng trọng số động $7 \times 7$ gồm 4 attention heads (Softmax).
+> 3. Đặc trưng gốc $x_i$ được trải phẳng qua phép toán $\text{Unfold}(7 \times 7)$ và thực hiện tích chập động cục bộ qua phép co tensor Einstein ($\text{Einsum}$).
+> 4. Tích hợp đồng thời 3 nhân tố qua phép nhân phần tử $\otimes$ ($\text{Spatial Gate} \otimes \text{Channel Attention} \otimes \text{Dynamic Conv}$), chuẩn hóa qua LayerNorm ($\text{LN}$).
+> 5. Hợp nhất với đường tắt thặng dư trực tiếp từ $x_i$ ($\text{Residual Identity} \oplus$), sau đó đưa qua khối $\text{DWConv}3\times3 + \text{LN} + \text{MLP}$ xuất đặc trưng điều biến tối ưu chuyển tiếp sang bộ giải mã.
 
 ### Bảng so sánh tổng quan đối đầu (Head-to-Head Architectural Comparison)
 
@@ -163,7 +205,7 @@ $$
 $$
 
 $$
-\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \cdot (\mathbf{z}_{\text{avg}} + \mathbf{z}_{\text{max}})\big)\Big), \quad Y = X \odot \mathbf{s}
+\mathbf{s} = \sigma\Big(\mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \mathbf{z}_{\text{avg}}\big) + \mathbf{W}_2 \cdot \text{LeakyReLU}\big(\mathbf{W}_1 \mathbf{z}_{\text{max}}\big)\Big), \quad Y = X \odot \mathbf{s}
 $$
 
 * $`\mathbf{z}_{\text{avg}}`$: Nắm bắt bối cảnh toàn cục, giúp nhận diện khối tổn thương da liễu lớn và triệt tiêu nhiễu góc tối thấu kính (vignette).
@@ -320,9 +362,11 @@ Toàn bộ ảnh và mặt nạ được đồng bộ về kích thước chuẩ
 
 ```
 E:\SR-Net/
-├── architecture/                     # Sơ đồ kiến trúc mô hình chính thức
-│   ├── SGDNet.png                    # Sơ đồ kiến trúc mô hình bài báo gốc (Shi et al., MIDL 2026)
-│   └── SG-PANet.png                     # Sơ đồ kiến trúc đề xuất SG-PANet (bản phác thảo khái niệm / tượng trưng)
+├── architecture/                     # Sơ đồ kiến trúc mô hình chính thức (Bản Final chuẩn xuất bản)
+│   ├── SG-PANet.png                  # Sơ đồ kiến trúc tổng thể SG-PANet (Bản Final)
+│   ├── SGE.png                       # Sơ đồ chi tiết bộ trích xuất hướng dẫn cấu trúc HR-SGE (Bản Final)
+│   ├── SGDC.png                      # Sơ đồ chi tiết khối tích chập động có hướng dẫn cấu trúc SGDC (Bản Final)
+│   └── SGDNet.png                    # Sơ đồ kiến trúc mô hình bài báo gốc (Shi et al., MIDL 2026)
 ├── results/                          # Báo cáo và bảng kết quả thực nghiệm chính thức
 │   └── KẾT QUẢ THỰC NGHIỆM - RESULTS.pdf  # Báo cáo kết quả chi tiết trên 3 bộ dữ liệu
 ├── ideas/                            # Tài liệu nghiên cứu và bài báo khoa học nền tảng
