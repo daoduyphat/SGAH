@@ -15,7 +15,7 @@ SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathol
    `HR-SGE` aligns half-resolution stem features ($x^{0,0}$, 128×128) with upsampled bottleneck context ($x_{\text{context}}^{4,0}$, $8\times 8 \to 128\times 128$) through an Edge Enhancer (3×3 convolution + fixed first-order Sobel gradients) and a depthwise Bottleneck Refiner, outputting a 16-channel guidance tensor $G$ (for 5 `SGDC` skip-conditioning stages with 7×7, 4-head dynamic kernels) and a 1-channel boundary map $E$. To reduce boundary bleed and false nuclear merging, `ABG` fuses predicted boundary cues into `CBAM`-filtered Multi-Scale Feature Aggregation (`MFA`) features using a zero-initialized learnable scalar $\alpha$ ($F_{\text{gated}} = F_{\text{cbam}} + \alpha \cdot \text{Gate}([F_{\text{cbam}}, \sigma(E_{\text{raw}})])$, $\alpha_{\text{init}} = 0$) instead of multiplicative gating $F \odot (1 + \text{Gate})$.
 
 3. **Compact Multi-Scale Context (`CMSC`) & Dual-Pooling Channel Attention (`DP-SE`):**
-   At the 8×8 bottleneck, `CMSC` combines a 1×1 branch with two depthwise 3×3 branches using small dilation rates ($r \in \{1, 2\}$) rather than large-dilation ASPP ($r \ge 4$) to limit spatial gridding. `DP-SE` runs `AdaptiveAvgPool2d` and `AdaptiveMaxPool2d` in parallel through a shared MLP (reduction ratio `4`), retaining peak responses of small nuclei ($\le 0.1\%$ area) while suppressing dermoscopic vignetting.
+   At the 8×8 bottleneck, `CMSC` combines a 1×1 branch with two depthwise 3×3 branches using small dilation rates ($r \in \lbrace 1, 2 \rbrace$) rather than large-dilation ASPP ($r \ge 4$) to limit spatial gridding. `DP-SE` runs `AdaptiveAvgPool2d` and `AdaptiveMaxPool2d` in parallel through a shared MLP (reduction ratio `4`), retaining peak responses of small nuclei (≤ 0.1% area) while suppressing dermoscopic vignetting.
 
 4. **Multi-Task Morphological Boundary Supervision:**
    The model is trained with composite supervision $L_{\text{total}} = L_{\text{seg}} + \lambda L_{\text{edge}}$ ($\lambda = 0.5$) using 3-px morphological boundary targets and optional auxiliary deep supervision ($w_{\text{aux},2} = 0.2$, $w_{\text{aux},3} = 0.3$).
@@ -45,8 +45,8 @@ SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathol
 | Component | Resolution / Channels | Role in SG-PANet |
 | :--- | :--- | :--- |
 | `HR-Stem` | 128×128 ($H/2$), 64 ch | Two 3×3 convs (strides 1, 2) + `InstanceNorm2d` + `LeakyReLU` preserving fine spatial cues |
-| `MiT-B0` + Adapters | 64×64 to 8×8 ($H/4$–$H/32$), `[64, 128, 256, 512]` | Pretrained transformer (`SR_RATIOS = [2, 2, 2, 1]`) + 1×1 adapters |
-| `CMSC` | 8×8, 512 ch | 1×1 conv + two `DWConv` 3×3 branches ($r \in \{1, 2\}$), residual sum |
+| `MiT-B0` + Adapters | 64×64 to 8×8 ($H/4$ to $H/32$), `[64, 128, 256, 512]` | Pretrained transformer (`SR_RATIOS = [2, 2, 2, 1]`) + 1×1 adapters |
+| `CMSC` | 8×8, 512 ch | 1×1 conv + two `DWConv` 3×3 branches ($r \in \lbrace 1, 2 \rbrace$), residual sum |
 | `HR-SGE` | 128×128, `G` (16 ch), `E` (1 ch) | 3×3 conv + fixed Sobel gradient filters and depthwise refiner |
 | `SGDC` (Stages 0–4) | 128×128 to 8×8 | Dynamic 7×7 kernels (4 heads) + spatial/channel gating on skip paths |
 | `SDB` / `GDB` | Level 0 (128×128) / Levels 1–3 (64×64 to 16×16) | Full 3×3 convs at Level 0 (8.64 GFLOPs); Ghost bottlenecks at Levels 1–3 (3.12 GFLOPs) |
@@ -129,12 +129,12 @@ SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathol
 | `M2`: + MiT-B0 Backbone | 12.80 | 80.62 | 79.85 | 88.10 |
 | `M3`: + InstanceNorm & LeakyReLU | 12.80 | 81.05 | 80.50 | 90.80 |
 | `M4`: + Dual-Pooling SE (`DP-SE`) | 12.95 | 81.60 | 81.70 | 91.45 |
-| `M5`: + Compact Context (`CMSC`, $r \in \{1, 2\}$) | 13.05 | 81.85 | 82.20 | 91.80 |
+| `M5`: + Compact Context (`CMSC`, $r \in \lbrace 1, 2 \rbrace$) | 13.05 | 81.85 | 82.20 | 91.80 |
 | `M6`: + Asymmetric Decoder (`SDB` + `GDB`) | **9.38** | 82.15 | 83.60 | 92.20 |
 | `M7`: **+ `ABG` (Full SG-PANet)** | 9.42 | **83.07** | **84.20** | **93.19** |
 
 - **Additional Ablation Findings (Paper):**
-  - *Boundary Prior & Loss Weight:* First-order Sobel filters with $\lambda = 0.5$ give lower HD95 on CoNIC (9.12 px) and ISIC 2018 (12.82 px) than No Edge Prior, Scharr, Laplacian, or $\lambda \in \{0.0, 0.2, 1.0, 3.0\}$.
+  - *Boundary Prior & Loss Weight:* First-order Sobel filters with $\lambda = 0.5$ give lower HD95 on CoNIC (9.12 px) and ISIC 2018 (12.82 px) than No Edge Prior, Scharr, Laplacian, or $\lambda \in \lbrace 0.0, 0.2, 1.0, 3.0 \rbrace$.
   - *Attention Pooling:* `DP-SE` (Avg + Max) improves CoNIC PQ (58.55%) and PH2 Dice (93.19%) over `AvgPool` alone (50.15% / 92.10%) and `MaxPool` alone (51.40% / 89.90%).
   - *Boundary Gating:* `ABG` increases CoNIC PQ to 58.55% (+10.05 over no gating at 48.50%), whereas multiplicative gating $F \odot (1 + \text{Gate})$ lowers PQ to 43.10%.
 
