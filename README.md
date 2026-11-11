@@ -1,6 +1,6 @@
 # SG-PANet: Structurally-Guided Asymmetric Hybrid Network for Medical Image Segmentation
 
-Official repository for **SG-PANet** (*Structurally-Guided Asymmetric Hybrid Network*), accompanying the submitted manuscript by Phat Dao Duy, Tiep Quang Tran, Ha An Nguyen, Thuc Pham Ngoc, and Nguyen Quoc Khanh Le (*IEEE Journal of Biomedical and Health Informatics*).
+Official repository for **SG-PANet** (*Structurally-Guided Asymmetric Hybrid Network*), accompanying the submitted manuscript by Phat Dao Duy, Quang Tiep Tran, Ha An Nguyen, Thuc Pham Ngoc, and Nguyen Quoc Khanh Le (*IEEE Journal of Biomedical and Health Informatics*).
 
 SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathology nuclei separated by narrow 1–2 px intercellular clefts (**CoNIC 2022**), and dermoscopic skin lesions with irregular margins, hair occlusions, lens vignetting, and cross-device shift (**ISIC 2018**, **ISIC 2016 → PH2**). On 256×256 inputs, the network uses **9.42M parameters** and **14.86 GFLOPs** (87.6% fewer parameters and 59.0% fewer FLOPs than the 75.88M / 36.23 GFLOPs SGD-Net baseline).
 
