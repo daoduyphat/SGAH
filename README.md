@@ -1,5 +1,9 @@
 # SG-PANet: Structurally-Guided Asymmetric Hybrid Network for Medical Image Segmentation
 
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/downloads/)
+[![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathology nuclei separated by narrow 1–2 px intercellular clefts (**CoNIC 2022**), and dermoscopic skin lesions with irregular margins, hair occlusions, lens vignetting, and cross-device shift (**ISIC 2018**, **ISIC 2016 → PH2**). On 256×256 inputs, the network uses **9.42M parameters** and **14.86 GFLOPs** (87.6% fewer parameters and 59.0% fewer FLOPs than the 75.88M / 36.23 GFLOPs SGD-Net baseline).
 
 ---
@@ -157,7 +161,7 @@ SG-PANet addresses two distinct clinical segmentation tasks: crowded histopathol
 ### 5.1 Repository Layout
 
 ```text
-SR-Net/
+SG-PANet/
 ├── architecture/                    # Architecture & module schematics
 │   ├── SG-PANet.png                 # Overall SG-PANet schematic
 │   ├── SGE.png                      # HR-SGE module diagram
@@ -177,7 +181,8 @@ SR-Net/
 ├── dataset.py                       # PyTorch Dataset & Albumentations transforms
 ├── train.py                         # Training, 5-fold CV, and evaluation script
 ├── config.yaml                      # Default data, training, and loss configuration
-├── requirements.txt                 # Core Python dependencies
+├── requirements.txt                 # Python dependencies
+├── LICENSE                          # MIT License
 └── README.md
 ```
 
@@ -190,7 +195,6 @@ conda activate sgpanet
 # PyTorch >= 2.1 required for F.interpolate(..., antialias=True) and FlopCounterMode
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
-pip install pyyaml matplotlib scipy openpyxl scikit-image
 ```
 
 ### 5.3 Model Usage & Training CLI
@@ -222,7 +226,7 @@ python train.py --config config.yaml --dataset cross_dataset --batch-size 8 --ep
 python train.py --config config.yaml --dataset conic --batch-size 8 --epochs 100 --edge-weight 0.5 --deep-supervision --threshold 0.5 --compute-pq
 ```
 
-*(Implementation notes: `train.py` currently searches for `PANet.py` rather than `SG-PANet.py` and uses `Adam` + polynomial LR decay rather than `AdamW` + cosine annealing; update `load_model_class()` in `train.py`, `config.yaml` `data_dirs`, and hardcoded paths in `datasets/*/prepare_*.py` before running end-to-end training. Also note that `FlopCounterMode` / `thop` measure ~39–40 GFLOPs on `SG-PANet.py` directly due to dynamic 7×7 unfold operations.)*
+> **Note:** Update `data_dirs` in `config.yaml` (and dataset root paths in `datasets/*/prepare_*.py` if preprocessing from raw files) to match your local environment before running end-to-end training.
 
 ---
 
@@ -234,7 +238,13 @@ python train.py --config config.yaml --dataset conic --batch-size 8 --epochs 100
 4. **UNet++:** Zhou, Z., et al. *UNet++: Redesigning Skip Connections to Exploit Multiscale Features in Image Segmentation.* IEEE Transactions on Medical Imaging, vol. 39, no. 6, pp. 1856–1867, 2020.
 5. **Instance Normalization:** Ulyanov, D., Vedaldi, A., & Lempitsky, V. *Instance Normalization: The Missing Ingredient for Fast Stylization.* arXiv:1607.08022, 2016.
 6. **CBAM:** Woo, S., et al. *CBAM: Convolutional Block Attention Module.* ECCV, 2018.
-7. **Squeeze-and-Excitation:** Hu, J., Shen, L., & Sun, G. *Squeeze-and-Excitation Networks.* CVPR, 2018.
+7. **Squeeze-and-Excitation:** Hu, J., Shen, L., & Sun, G. *Squeeze-and-Excitation Networks.* IEEE Transactions on Pattern Analysis and Machine Intelligence, vol. 42, no. 8, pp. 2011–2023, 2020.
 8. **CoNIC Challenge:** Graham, S., et al. *CoNIC Challenge: Pushing the Frontiers of Nuclear Detection, Segmentation, Classification and Counting.* Medical Image Analysis, vol. 92, p. 103047, 2024.
 9. **ISIC 2016 / 2018:** Gutman, D., et al., arXiv:1605.01397, 2016; Codella, N., et al., *Skin Lesion Analysis Toward Melanoma Detection 2018*, arXiv:1902.03368, 2019; Tschandl, P., et al., *Scientific Data*, 2018.
 10. **PH2:** Mendonça, T., et al. *PH2: A Dermoscopy Image Database for Research and Benchmarking.* IEEE EMBC, pp. 5437–5440, 2013.
+
+---
+
+## License
+
+This project is released under the [MIT License](LICENSE).

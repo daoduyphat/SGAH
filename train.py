@@ -14,6 +14,7 @@ import time
 import json
 import random
 import argparse
+import importlib.util
 
 import numpy as np
 import pandas as pd
@@ -39,10 +40,30 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
+def _load_sg_panet_from_file():
+    """Load SG-PANet.py via importlib.util since its filename contains a hyphen."""
+    sg_panet_path = os.path.join(SCRIPT_DIR, "SG-PANet.py")
+    if not os.path.isfile(sg_panet_path):
+        return None
+    spec = importlib.util.spec_from_file_location("SG_PANet", sg_panet_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["SG_PANet"] = mod
+    spec.loader.exec_module(mod)
+    cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
+    if cls is not None:
+        return cls, "SG-PANet"
+    return None
+
+
 def load_model_class(model_name: str = None):
     if model_name:
         m_lower = str(model_name).lower()
-        if m_lower in ["panet", "pa_net", "pa-net", "seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
+        if m_lower in ["sg-panet", "sg_panet", "sgpanet", "panet", "pa_net", "pa-net", "seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
+            loaded = _load_sg_panet_from_file()
+            if loaded is not None:
+                return loaded
             for mod_candidate in ["PANet", "seg_former_8", "seg_former_unified"]:
                 try:
                     mod = __import__(mod_candidate, fromlist=["SGDNet", "PANet"])
@@ -61,7 +82,10 @@ def load_model_class(model_name: str = None):
             from SRNet import SGDNet
             return SGDNet, "SRNet"
 
-    # Auto-detect theo độ ưu tiên PANet > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    # Auto-detect theo độ ưu tiên SG-PANet > PANet > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
+    loaded = _load_sg_panet_from_file()
+    if loaded is not None:
+        return loaded
     for mod_name in ["PANet", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
         try:
             mod = __import__(mod_name, fromlist=["SGDNet", "PANet"])
@@ -70,7 +94,7 @@ def load_model_class(model_name: str = None):
                 return cls, mod_name
         except ImportError:
             continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [PANet.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
+    raise ImportError("Không tìm thấy file mô hình nào trong [SG-PANet.py, PANet.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
 SGDNet, MODEL_SOURCE = load_model_class()
 from dataset import SGDNetDataset, get_transforms     # noqa: E402

@@ -1,3 +1,25 @@
+# Python
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Training artifacts & local files
+*.pth
+*.pt
+*.log
+outputs/
+checkpoints/
+ideas/
+results/*.pdf
+architecture/SGDNet.png
