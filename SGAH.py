@@ -681,11 +681,11 @@ def load_mit_b0_weights(encoder: MiTB0Encoder, ckpt_path: str = None) -> None:
     script_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "."
     candidates = [
         ckpt_path,
+        os.environ.get("MIT_B0_WEIGHTS"),
+        os.path.join("weights", "mit_b0_imagenet.pth"),
+        os.path.join(script_dir, "weights", "mit_b0_imagenet.pth"),
         "mit_b0_imagenet.pth",
         os.path.join(script_dir, "mit_b0_imagenet.pth"),
-        "/kaggle/working/mit_b0_imagenet.pth",
-        *(f"/kaggle/input/models/haanma/{name}/other/default/1/mit_b0_imagenet.pth"
-          for name in ("seg-pre", "seg2", "seg3", "seg4")),
     ]
     for path in candidates:
         if path and os.path.exists(path):

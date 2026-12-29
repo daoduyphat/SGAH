@@ -53,35 +53,35 @@ def load_model_class(model_name: str = None):
 ModelClass, MODEL_SOURCE = load_model_class()
 
 
-# HẰNG SỐ
+# Constants
 
 DEFAULT_CONFIG = os.path.join(SCRIPT_DIR, "config.yaml")
 
-# Tên dataset trong config -> khoá tương ứng trong data_dirs
+# Dataset name in config -> corresponding key in data_dirs
 DATASET_TO_DIR_KEY = {
     "conic": "conic",
     "isic2018": "isic2018",
     "cross_dataset": "isic2016_ph2",
 }
 
-# Mean/std dùng trong dataset.get_transforms -> dùng để "denormalize" khi vẽ ảnh
+# ImageNet normalization statistics used in dataset.get_transforms (for visualization denormalization)
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
-# Bài báo: 5-fold CV cho ISIC 2018
+# Default k-fold cross-validation settings (5-fold CV for ISIC 2018)
 PAPER_KFOLD = {"isic2018": 5}
 
-# Tỉ lệ tách validation (dùng để chọn checkpoint) khi cần tự tách
+# Validation split ratio (used for checkpoint selection when no val split is provided)
 VAL_RATIO = 0.1
 
-# Polynomial LR decay: lr_t = lr * (1 - t/T) ^ power (bài báo dùng poly decay)
+# Polynomial learning rate decay exponent: lr_t = lr * (1 - t / T)^power
 POLY_POWER = 0.9
 
 
-# SEED
+# Reproducibility
 
 def set_seed(seed=42):
-    """Cố định seed để kết quả có thể tái lập."""
+    """Fix random seeds for reproducible training and evaluation."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -93,18 +93,18 @@ def set_seed(seed=42):
 
 
 def seed_worker(worker_id):
-    """Seed cho từng worker của DataLoader để augmentation (albumentations) tái lập được."""
+    """Seed each DataLoader worker for deterministic data augmentation."""
     worker_seed = torch.initial_seed() % 2 ** 32
     np.random.seed(worker_seed)
     random.seed(worker_seed)
 
 
-# ĐỌC CONFIG
+# Configuration Loading
 
 def load_config(path):
-    """Đọc config.yaml, ghi nhớ thư mục chứa config để phân giải đường dẫn tương đối."""
+    """Load config.yaml and record its parent directory to resolve relative paths."""
     if not os.path.isfile(path):
-        raise FileNotFoundError(f"Không tìm thấy file config: {path}")
+        raise FileNotFoundError(f"Configuration file not found: {path}")
 
     with open(path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -115,14 +115,14 @@ def load_config(path):
 
 def resolve_data_dir(cfg, dataset_name):
     """
-    Lấy đường dẫn dataset từ config. Đường dẫn tương đối được tính
-    so với thư mục chứa config.yaml (không phụ thuộc nơi chạy lệnh).
+    Resolve the dataset directory from config. Relative paths are resolved
+    against the directory containing config.yaml.
     """
     key = DATASET_TO_DIR_KEY[dataset_name]
     path = cfg["data_dirs"].get(key, "")
 
     if not path:
-        raise ValueError(f"data_dirs.{key} trong config.yaml đang để trống.")
+        raise ValueError(f"data_dirs.{key} is empty in config.yaml.")
 
     if not os.path.isabs(path):
         path = os.path.join(cfg["_base_dir"], path)
@@ -134,9 +134,9 @@ def resolve_data_dir(cfg, dataset_name):
 
 def get_sized_transforms(subset, image_size):
     """
-    Bọc dataset.get_transforms để tôn trọng training.image_size trong config.
-    Nếu image_size == 256 thì dùng nguyên get_transforms của dataset.py;
-    nếu khác thì dựng lại pipeline giống hệt nhưng đổi kích thước Resize.
+    Wrap dataset.get_transforms to respect training.image_size in config.yaml.
+    Uses dataset.get_transforms directly when image_size == 256, otherwise
+    reconstructs the same pipeline with the requested Resize dimensions.
     """
     if image_size == 256:
         return get_transforms(subset)
@@ -161,9 +161,9 @@ def get_sized_transforms(subset, image_size):
 
 def build_sets(root, image_size):
     """
-    Với mỗi subset có sẵn (train/val/test) tạo 2 phiên bản:
-        aug_sets : có augmentation (dùng để train)
-        eval_sets: không augmentation (dùng để val/test)
+    Build two dataset views for each available subset (train/val/test):
+        aug_sets : with training augmentations
+        eval_sets: deterministic evaluation transforms only
     """
     aug_sets, eval_sets = {}, {}
 
@@ -174,12 +174,12 @@ def build_sets(root, image_size):
 
         for need in ("masks", "boundaries"):
             if not os.path.isdir(os.path.join(sub_dir, need)):
-                raise FileNotFoundError(f"Thiếu thư mục: {os.path.join(sub_dir, need)}")
+                raise FileNotFoundError(f"Missing required directory: {os.path.join(sub_dir, need)}")
 
         a = SGAHDataset(root, subset=subset, transform=get_sized_transforms("train", image_size))
         e = SGAHDataset(root, subset=subset, transform=get_sized_transforms("val", image_size))
 
-        # os.listdir không đảm bảo thứ tự -> sắp xếp để tái lập được (2 bản phải cùng thứ tự)
+        # Sort file names for deterministic ordering across augmented and eval sets
         a.file_names.sort()
         e.file_names.sort()
 
@@ -187,7 +187,7 @@ def build_sets(root, image_size):
         eval_sets[subset] = e
 
     if not eval_sets:
-        raise FileNotFoundError(f"Không tìm thấy train/val/test/images trong: {root}")
+        raise FileNotFoundError(f"No train/val/test images directory found under: {root}")
 
     return aug_sets, eval_sets
 
@@ -216,9 +216,9 @@ def entries_of(sets, subset):
 
 
 def make_standard_split(sets, seed):
-    """Split có sẵn train/val/test. Nếu thiếu val thì tách VAL_RATIO từ train."""
+    """Use predefined train/val/test splits, holding out VAL_RATIO from train if val is absent."""
     if "train" not in sets or "test" not in sets:
-        raise FileNotFoundError("Cần tối thiểu thư mục train/ và test/ trong dataset.")
+        raise FileNotFoundError("Dataset must contain at least 'train/' and 'test/' directories.")
 
     train_e = entries_of(sets, "train")
     test_e = entries_of(sets, "test")
@@ -231,15 +231,16 @@ def make_standard_split(sets, seed):
         n_val = max(1, int(len(train_e) * VAL_RATIO))
         val_e = [train_e[i] for i in perm[:n_val]]
         train_e = [train_e[i] for i in perm[n_val:]]
-        print(f"[Split] Không có val/ -> tách {n_val} ảnh từ train làm validation.")
+        print(f"[Split] No val/ directory found; holding out {n_val} training images for validation.")
 
     return [(train_e, val_e, test_e)]
 
 
 def make_kfold_splits(sets, k, seed):
     """
-    K-fold CV trên toàn bộ ảnh (gộp train+val+test).
-    Mỗi fold: 1 phần làm test, phần còn lại chia 90% train / 10% val (val chỉ để chọn checkpoint).
+    Create k-fold cross-validation splits over all available images (train+val+test).
+    Each fold uses 1 partition for testing and splits the remainder 90/10 into train/val
+    (val is used solely for checkpoint selection).
     """
     entries = []
     for subset in ("train", "val", "test"):
@@ -267,10 +268,10 @@ def make_kfold_splits(sets, k, seed):
     return splits
 
 
-# ĐỘ PHỨC TẠP MÔ HÌNH (Params, GFLOPs) - cột của Table 2
+# Model Complexity (Parameters and GFLOPs)
 
 def count_params(model):
-    """Trả về (tổng số tham số, số tham số huấn luyện được)."""
+    """Return (total_params, trainable_params)."""
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     return total, trainable
@@ -278,11 +279,11 @@ def count_params(model):
 
 def count_gflops(model, device, input_size):
     """
-    Tính GFLOPs (FLOPs = 2 x MACs) cho 1 ảnh.
+    Compute GFLOPs (FLOPs = 2 x MACs) for a single input image.
 
-    Dùng torch.utils.flop_counter (đếm ở mức phép toán aten) thay cho thop, vì thop chỉ
-    đếm các nn.Module nên BỎ SÓT F.conv2d (Sobel trong SGE) và einsum (SGDC).
-    Nếu PyTorch < 2.1 thì dùng thop (số liệu thấp hơn thực tế). Trả về None nếu không tính được.
+    Prefers torch.utils.flop_counter (aten-level counting) over thop, as thop only hooks
+    nn.Module layers and misses functional ops such as F.conv2d (Sobel) and einsum.
+    Falls back to thop on PyTorch < 2.1, or returns None if profiling fails.
     """
     model.eval()
     dummy = torch.randn(*input_size).to(device)
@@ -294,7 +295,7 @@ def count_gflops(model, device, input_size):
             model(dummy)
         return fc.get_total_flops() / 1e9
     except Exception as e:
-        print(f"[GFLOPs] FlopCounterMode không dùng được ({e}), thử thop...")
+        print(f"[GFLOPs] FlopCounterMode unavailable ({e}); falling back to thop...")
 
     try:
         from thop import profile
@@ -303,17 +304,17 @@ def count_gflops(model, device, input_size):
             macs, _ = profile(model, inputs=(dummy,), verbose=False)
         return macs * 2 / 1e9
     except Exception as e:
-        print(f"[GFLOPs] Không tính được GFLOPs: {e}")
+        print(f"[GFLOPs] Failed to compute GFLOPs: {e}")
         return None
 
 
-# LOSS (Eq. 5): L_total = w_seg * L_seg + w_edge * L_edge
-#   L_seg  = BCE + Dice   (mask phân vùng)
-#   L_edge = Dice         (bản đồ viền của SGE vs mask viền chuẩn)
-# Trọng số lấy từ config.yaml -> loss_weights.
+# Loss Functions: L_total = w_seg * L_seg + w_edge * L_edge
+#   L_seg  = BCE + Dice (segmentation mask)
+#   L_edge = Dice + 0.5 * BCE (SGE boundary map vs. ground-truth boundary)
+# Weights are loaded from config.yaml -> loss_weights.
 
 def dice_loss_from_logits(logits, targets, smooth=1.0):
-    """Dice loss tính theo từng ảnh rồi lấy trung bình. logits: (B,1,H,W)."""
+    """Per-image Dice loss averaged over the batch. logits: (B, 1, H, W)."""
     probs = torch.sigmoid(logits)
     inter = (probs * targets).sum(dim=(1, 2, 3))
     denom = probs.sum(dim=(1, 2, 3)) + targets.sum(dim=(1, 2, 3))
@@ -372,11 +373,11 @@ class SGAHLoss(nn.Module):
         return total, l_seg.detach(), l_edge.detach()
 
 
-# CÁC CHỈ SỐ ĐÁNH GIÁ: Dice, IoU, HD95, PQ
+# Evaluation Metrics: Dice, IoU, Pixel Accuracy, HD95, and PQ
 
 @torch.no_grad()
 def batch_dice_iou(logits, targets, thr=0.5, eps=1e-6):
-    """Dice, IoU và Pixel Accuracy tính riêng cho TỪNG ẢNH trong batch. Trả về 3 tensor shape (B,)."""
+    """Compute per-image Dice, IoU, and pixel accuracy for a batch. Returns three (B,) tensors."""
     preds = (torch.sigmoid(logits) > thr).float()
     targets_bin = (targets > 0.5).float()
 
@@ -392,14 +393,14 @@ def batch_dice_iou(logits, targets, thr=0.5, eps=1e-6):
 
 def hd95_single(pred, gt, max_dist):
     """
-    HD95 (95th-percentile Hausdorff Distance, đơn vị pixel) cho 1 cặp mask nhị phân.
+    Compute 95th-percentile Hausdorff Distance (HD95, in pixels) for a binary mask pair.
 
-    Lấy tập điểm biên của pred và gt, tính khoảng cách từ mỗi điểm biên của mask này
-    tới biên gần nhất của mask kia (2 chiều), gộp lại rồi lấy phân vị 95 (giống MedPy).
+    Extracts surface pixels of pred and gt, computes symmetric nearest-surface distances,
+    and returns the 95th percentile (matching MedPy).
 
-    Trường hợp đặc biệt:
-        - cả pred và gt đều rỗng  -> 0
-        - chỉ một trong hai rỗng  -> max_dist (đường chéo ảnh) làm mức phạt
+    Edge cases:
+        - Both pred and gt are empty -> 0.0
+        - Only one is empty          -> max_dist (image diagonal) penalty
     """
     pred = pred.astype(bool)
     gt = gt.astype(bool)
@@ -421,15 +422,14 @@ def hd95_single(pred, gt, max_dist):
 
 def pq_single(pred, gt, edge=None):
     """
-    Panoptic Quality (PQ) cho 1 anh, dung cho CoNIC (Table 3).
-    Cai tien SOTA: Tan dung ban do vien tu SGE ket hop Watershed
-    de tach roi cac te bao bi dinh chum!
+    Compute Panoptic Quality (PQ) for a single image (used on CoNIC).
+    Uses the SGE boundary map with watershed post-processing to separate touching instances.
     """
     pred_mask = pred.astype(bool)
     gt_lab, n_g = label(gt.astype(bool))
 
     if edge is not None:
-        # Ngưỡng tách biên tối ưu: 0.80 bảo toàn marker tâm tế bào và tách rời triệt để tế bào dính chùm
+        # Boundary threshold (0.80) preserves nucleus center markers while separating touching cells
         inner = pred_mask & (edge < 0.80)
         markers, n_markers = label(inner)
         if n_markers == 0:
@@ -453,7 +453,7 @@ def pq_single(pred, gt, edge=None):
     if n_p == 0 or n_g == 0:
         return 0.0
 
-    # Ma trận đếm số pixel giao nhau giữa từng cặp (GT instance, pred instance)
+    # Pixel overlap matrix between each (GT instance, predicted instance) pair
     pairs = gt_lab.astype(np.int64) * (n_p + 1) + pred_lab.astype(np.int64)
     counts = np.bincount(pairs.ravel(), minlength=(n_g + 1) * (n_p + 1))
     counts = counts.reshape(n_g + 1, n_p + 1)
@@ -474,16 +474,17 @@ def pq_single(pred, gt, edge=None):
     return float(iou[matched].sum() / denom) if denom > 0 else float("nan")
 
 
-# ĐÁNH GIÁ (validation và test)
+# Evaluation (Validation and Test)
 
 @torch.no_grad()
 def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=False, use_tta=False, thr=0.5):
     """
-    Chạy mô hình trên 1 loader, trả về dict gồm:
-        loss       : loss trung bình theo ảnh
-        dice, iou  : list theo từng ảnh (đánh giá trên mask phân vùng)
-        edge_dice  : list Dice của bản đồ viền SGE so với mask viền chuẩn
-        hd95, pq   : list theo từng ảnh (chỉ khi bật cờ tương ứng)
+    Evaluate the model on a DataLoader and return a dictionary containing:
+        loss      : mean sample loss
+        dice, iou : per-image segmentation Dice and IoU
+        acc       : per-image pixel accuracy
+        edge_dice : per-image SGE boundary Dice
+        hd95, pq  : per-image HD95 and PQ (when enabled)
     """
     model.eval()
 
@@ -530,7 +531,7 @@ def evaluate(model, loader, criterion, device, compute_hd95=False, compute_pq=Fa
     return out
 
 
-# TRAIN
+# Training Loop
 
 def train_one_epoch(model, loader, criterion, optimizer, scheduler,
                     device, epoch, epochs, tag):
@@ -553,7 +554,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scheduler,
         loss.backward()
         optimizer.step()
 
-        # Poly LR cập nhật theo từng iteration
+        # Update polynomial LR schedule per iteration
         scheduler.step()
 
         running["loss"] += loss.item()
@@ -569,7 +570,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scheduler,
 
 
 def parse_training_log(log_path):
-    """Đọc file training_log.txt để phục hồi lịch sử huấn luyện khi resume."""
+    """Parse training_log.txt to restore training history when resuming."""
     if not os.path.exists(log_path):
         return None
     try:
@@ -602,16 +603,15 @@ def parse_training_log(log_path):
                 history["lr"].append(float(parts[6]))
         return history
     except Exception as e:
-        print(f"[Cảnh báo] Lỗi khi đọc log {log_path}: {e}")
+        print(f"[Warning] Failed to parse log {log_path}: {e}")
         return None
 
 
 def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
                 resume_ckpt=None, start_epoch=1, prev_history=None):
     """
-    Huấn luyện theo bài báo: Adam + polynomial LR decay.
-    Checkpoint tốt nhất được chọn theo Dice trên tập validation.
-    Hỗ trợ resume từ checkpoint và epoch chỉ định.
+    Train with Adam and polynomial LR decay, selecting the best checkpoint
+    by validation Dice. Supports resuming from a checkpoint and start epoch.
     """
     epochs = hp["epochs"]
     model.to(device)
@@ -668,7 +668,7 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
         tr_loss, tr_seg, tr_edge = train_one_epoch(
             model, train_loader, criterion, optimizer, scheduler, device, epoch, epochs, tag)
 
-        # Validation: HD95/PQ chỉ tính ở bước test cuối để tiết kiệm thời gian
+        # Validation: defer HD95/PQ to final test evaluation for speed
         val = evaluate(model, val_loader, criterion, device)
 
         val_dice = float(np.mean(val["dice"]))
@@ -699,7 +699,7 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
     history["best_epoch"] = best_epoch
     history["best_path"] = best_path
 
-    # Log dạng Excel
+    # Export training log to Excel
     pd.DataFrame({
         "Epoch": range(1, len(history["dice"]) + 1),
         "Train Loss": history["train_loss"],
@@ -717,7 +717,7 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
 
 
 def plot_training_curves(history, out_path, title=""):
-    """Đường cong huấn luyện: Train Loss | Val Loss | Val Dice | Val IoU | Val Acc."""
+    """Plot training curves: Train Loss, Val Loss, Val Dice, Val IoU, and Val Acc."""
     xs = list(range(1, len(history["train_loss"]) + 1))
     curves = [("Train Loss", history["train_loss"]), ("Val Loss", history["val_loss"]),
               ("Val Dice", history["dice"]), ("Val IoU", history["iou"])]
@@ -737,9 +737,8 @@ def plot_training_curves(history, out_path, title=""):
     plt.close()
 
 
-# HÌNH ĐỊNH TÍNH (giống Fig. 2 của bài báo)
-# Cột: Original Image | Ground Truth | Ours | Structural Guidance Map | SGE Edge Map
-# (Các cột baseline CTO trong bài báo không tái tạo được vì không có mô hình CTO.)
+# Qualitative Visualization
+# Panels: Original Image | Ground Truth | Ours | Structural Guidance Map | SGE Edge Map
 
 class GuidanceHook:
     """Capture the 16-channel HR-SGE guidance tensor via a forward hook without modifying SGAH.py."""
@@ -762,7 +761,7 @@ class GuidanceHook:
 
 
 def denormalize(img_tensor):
-    """Tensor (3,H,W) đã Normalize ImageNet -> ndarray (H,W,3) trong [0,1] để hiển thị."""
+    """Convert an ImageNet-normalized (3, H, W) tensor to an (H, W, 3) numpy array in [0, 1]."""
     mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
     std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
     img = (img_tensor.cpu() * std + mean).clamp(0, 1)
@@ -771,9 +770,8 @@ def denormalize(img_tensor):
 
 def guidance_to_map(guidance, size):
     """
-    Nén bản đồ hướng dẫn 16 kênh thành 1 ảnh xám để hiển thị: phóng về kích thước ảnh,
-    lấy trung bình trị tuyệt đối theo kênh, chuẩn hoá min-max về [0,1].
-    (Bài báo không nói cách vẽ chính xác cột "Structural Guidance Map" nên đây là cách gần đúng.)
+    Compress the 16-channel structural guidance tensor into a single grayscale map
+    by bilinear upsampling, channel-wise mean absolute magnitude, and min-max normalization.
     """
     if guidance is None:
         return np.zeros(size, dtype=np.float32)
@@ -784,9 +782,7 @@ def guidance_to_map(guidance, size):
 
 @torch.no_grad()
 def save_qualitative(model, dataset, device, out_dir, num_samples, thr=0.5):
-    """
-    Lưu (1) hình ghép kiểu Fig. 2 và (2) từng ảnh riêng lẻ của các mẫu được chọn (đều trên tập test).
-    """
+    """Save qualitative comparison grids and individual panels for selected test samples."""
     if num_samples <= 0 or len(dataset) == 0:
         return
 
@@ -844,7 +840,7 @@ def save_qualitative(model, dataset, device, out_dir, num_samples, thr=0.5):
 
 @torch.no_grad()
 def save_all_predictions(model, loader, names, device, out_dir, thr=0.5):
-    """Lưu mask dự đoán (0/255) của TOÀN BỘ ảnh test."""
+    """Save binary prediction masks for all test images."""
     os.makedirs(out_dir, exist_ok=True)
     model.eval()
 
@@ -858,7 +854,7 @@ def save_all_predictions(model, loader, names, device, out_dir, thr=0.5):
             k += 1
 
 
-# CHẠY 1 LẦN HUẤN LUYỆN + ĐÁNH GIÁ (1 fold, hoặc split có sẵn)
+# Single Fold / Split Execution
 
 def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, seed, tag, compute_pq,
             resume_fold_dir=None):
@@ -920,7 +916,7 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
                     os.makedirs(os.path.join(out_dir, "logs"), exist_ok=True)
                     shutil.copy(prev_log, os.path.join(out_dir, "logs", "training_log.txt"))
 
-                print(f"[{tag}] Đang đánh giá TEST bằng checkpoint hoàn thành...")
+                print(f"[{tag}] Evaluating test split using completed checkpoint...")
                 model.load_state_dict(torch.load(best_path, map_location=device))
                 res = evaluate(model, test_loader, criterion, device, compute_hd95=True, compute_pq=compute_pq,
                                use_tta=hp.get("tta", False), thr=hp.get("threshold", 0.5))
@@ -954,11 +950,10 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
                 return {"history": history, "test": test, "files": test_ds.file_names}
 
             elif completed_epochs > 0:
-                # Fold đang chạy dở
+                # Resume partially completed fold
                 start_epoch = completed_epochs + 1
                 resume_ckpt = prev_best
-                print(f"[{tag}] Phát hiện chạy dở {completed_epochs}/{hp['epochs']} epochs. RESUME từ epoch {start_epoch}!")
-                import shutil
+                print(f"[{tag}] Found interrupted run ({completed_epochs}/{hp['epochs']} epochs). Resuming from epoch {start_epoch}.")
                 os.makedirs(os.path.join(out_dir, "logs"), exist_ok=True)
                 shutil.copy(prev_log, os.path.join(out_dir, "logs", "training_log.txt"))
 
@@ -966,14 +961,14 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
                           resume_ckpt=resume_ckpt, start_epoch=start_epoch, prev_history=prev_history)
     plot_training_curves(history, os.path.join(out_dir, "training_curves.png"))
 
-    # ---- Đánh giá test bằng checkpoint tốt nhất (theo val Dice) ----
-    print(f"\n[{tag}] Đánh giá TEST bằng checkpoint epoch {history['best_epoch']}...")
+    # Evaluate test split using the best validation checkpoint
+    print(f"\n[{tag}] Evaluating test split with checkpoint from epoch {history['best_epoch']}...")
     model.load_state_dict(torch.load(history["best_path"], map_location=device))
 
     res = evaluate(model, test_loader, criterion, device, compute_hd95=True, compute_pq=compute_pq,
                    use_tta=hp.get("tta", False), thr=hp.get("threshold", 0.5))
 
-    # Dice/IoU/Acc/PQ đổi sang %, HD95 giữ đơn vị pixel (như bài báo)
+    # Report Dice/IoU/Acc/PQ as percentages; keep HD95 in pixels
     test = {
         "dice": np.array(res["dice"]) * 100,
         "iou": np.array(res["iou"]) * 100,
@@ -984,7 +979,7 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
     if compute_pq:
         test["pq"] = np.array(res["pq"]) * 100
 
-    # ---- Hình định tính kiểu Fig. 2 ----
+    # Save qualitative comparison panels
     save_qualitative(model, test_ds, device, out_dir, hp["num_vis"],
                      thr=hp.get("threshold", 0.5))
 
@@ -996,14 +991,14 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
     return {"history": history, "test": test, "files": test_ds.file_names}
 
 
-# TỔNG HỢP KẾT QUẢ & XUẤT BẢNG GIỐNG BÀI BÁO
+# Result Aggregation and Table Export
 
 def summarize(fold_results, metrics):
     """
-    Với mỗi chỉ số trả về:
-        mean     : trung bình (qua các fold nếu có k-fold, ngược lại qua các ảnh test)
-        std_fold : độ lệch chuẩn giữa các fold (None nếu chỉ có 1 lần chạy)
-        std_img  : độ lệch chuẩn giữa các ảnh test (gộp mọi fold)
+    Aggregate metrics across folds (or test images for single-split runs):
+        mean     : mean across folds (or across test images for single split)
+        std_fold : standard deviation across folds (None for single split)
+        std_img  : standard deviation across all pooled test images
     """
     out = {}
     for m in metrics:
@@ -1018,7 +1013,7 @@ def summarize(fold_results, metrics):
 
 
 def fmt(stat, use_fold_std, nd=2):
-    """'91.41 ± 0.24' khi có std giữa các fold (như Table 2), ngược lại chỉ in mean."""
+    """Format metric as 'mean ± std' across folds when applicable, otherwise 'mean'."""
     if use_fold_std and stat["std_fold"] is not None:
         return f"{stat['mean']:.{nd}f} ± {stat['std_fold']:.{nd}f}"
     return f"{stat['mean']:.{nd}f}"
@@ -1033,7 +1028,7 @@ def df_to_markdown(df):
 
 
 def build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflops):
-    """Bảng đúng cột của bài báo kèm đầy đủ các chỉ số: Acc, PQ, HD95."""
+    """Build benchmark summary table with Dice, IoU, Acc, PQ (if enabled), and HD95."""
     has_pq = "pq" in summ
     if dataset_name == "isic2018":
         caption = "Table 2: Performance on ISIC 2018 (5-Fold CV)"
@@ -1080,7 +1075,7 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
 
     caption, paper_df = build_paper_table(dataset_name, run_name, summ, use_fold_std, params_m, gflops)
 
-    # Hàng ablation kiểu Table 4/5/7: Method | Dice | IoU | Acc | HD95 (+ λ)
+    # Ablation summary row: Method | lambda | Dice | IoU | Acc | HD95
     ablation_df = pd.DataFrame([{
         "Method": run_name,
         "λ (edge_weight)": hp["edge_weight"],
@@ -1103,7 +1098,7 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
         extra_rows.append({"Metric": "GFLOPs", "Mean": round(gflops, 4)})
     extra_df = pd.DataFrame(extra_rows)
 
-    # Kết quả từng ảnh (kèm fold)
+    # Per-image results across folds
     per_img = []
     for f, r in enumerate(fold_results):
         d = {"Fold": f + 1, "File": r["files"]}
@@ -1111,7 +1106,7 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
         per_img.append(pd.DataFrame(d))
     per_img_df = pd.concat(per_img, ignore_index=True)
 
-    # Kết quả từng fold
+    # Per-fold summary
     per_fold_df = pd.DataFrame([{
         "Fold": f + 1,
         "Best_Epoch": r["history"]["best_epoch"],
@@ -1135,7 +1130,7 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
     return caption, paper_df, ablation_df, summ
 
 
-# THAM SỐ DÒNG LỆNH
+# Command-Line Arguments
 
 def parse_args():
     p = argparse.ArgumentParser(description="Train and evaluate SGAH using config.yaml")
@@ -1180,7 +1175,7 @@ def parse_args():
     return p.parse_args()
 
 
-# MAIN
+# Main Entry Point
 
 def main():
     args = parse_args()
@@ -1188,7 +1183,7 @@ def main():
 
     dataset_name = args.dataset or cfg["dataset_name"]
     if dataset_name not in DATASET_TO_DIR_KEY:
-        raise ValueError(f"dataset_name '{dataset_name}' không hợp lệ. Chọn: {list(DATASET_TO_DIR_KEY)}")
+        raise ValueError(f"Invalid dataset_name '{dataset_name}'. Choose from: {list(DATASET_TO_DIR_KEY)}")
 
     tr, lw = cfg["training"], cfg["loss_weights"]
 
@@ -1226,7 +1221,7 @@ def main():
         ModelClass, MODEL_SOURCE = load_model_class(args.model)
     hp["model"] = MODEL_SOURCE
 
-    # Tự động đồng bộ hyperparameters từ config_used.json của run trước nếu có
+    # Sync hyperparameters from the previous run's config_used.json when resuming
     if args.resume_dir and os.path.isdir(args.resume_dir):
         prev_cfg_path = os.path.join(args.resume_dir, "config_used.json")
         if os.path.exists(prev_cfg_path):
@@ -1239,17 +1234,17 @@ def main():
                         hp[k] = prev_hp[k]
                 if "seed" in prev_cfg and args.seed == 42:
                     args.seed = prev_cfg["seed"]
-                print(f"[RESUME] Đã đồng bộ cấu hình từ: {prev_cfg_path}")
+                print(f"[Resume] Synchronized configuration from: {prev_cfg_path}")
             except Exception as e:
-                print(f"[Cảnh báo] Không thể đọc {prev_cfg_path}: {e}")
+                print(f"[Warning] Failed to read {prev_cfg_path}: {e}")
 
     if hp["num_classes"] != 1:
-        raise ValueError("train.py hiện chỉ hỗ trợ num_classes=1 (phân vùng nhị phân).")
+        raise ValueError("train.py currently supports only num_classes=1 (binary segmentation).")
 
-    # Số fold: ISIC2018 mặc định 5-fold theo bài báo; cross_dataset không dùng k-fold (train ISIC2016, test PH2)
+    # K-fold default: 5-fold CV for ISIC 2018; disabled for cross_dataset (ISIC 2016 -> PH2)
     kfold = args.kfold if args.kfold is not None else PAPER_KFOLD.get(dataset_name, 0)
     if dataset_name == "cross_dataset" and kfold > 1:
-        print("[Cảnh báo] cross_dataset (ISIC2016 -> PH2) không dùng k-fold, đặt kfold=0.")
+        print("[Warning] cross_dataset (ISIC2016 -> PH2) does not use k-fold; setting kfold=0.")
         kfold = 0
     if kfold == 1:
         kfold = 0
@@ -1276,10 +1271,10 @@ def main():
     print("=" * 70)
 
     if not os.path.isdir(root):
-        raise FileNotFoundError(f"Không tìm thấy thư mục dataset: {root}\n"
-                                f"Kiểm tra lại data_dirs trong {args.config}")
+        raise FileNotFoundError(f"Dataset directory not found: {root}\n"
+                                f"Check data_dirs in {args.config}")
 
-    # ---- Thư mục output ----
+    # Output directory
     timestamp = time.strftime("%Y-%m-%d_%H-%M-%S")
     run_dir = os.path.join(args.output, dataset_name, f"run_{timestamp}")
     os.makedirs(run_dir, exist_ok=True)
@@ -1300,7 +1295,7 @@ def main():
     print(f"Params: {params_m:.2f} M (trainable {trainable_params / 1e6:.2f} M) | "
           f"GFLOPs ({size}x{size}): {gflops_txt}")
 
-    # ---- Dữ liệu & các split ----
+    # Datasets and splits
     aug_sets, eval_sets = build_sets(root, size)
 
     if kfold:
@@ -1308,7 +1303,7 @@ def main():
     else:
         splits = make_standard_split(eval_sets, args.seed)
 
-    # ---- Chạy từng fold / từng split ----
+    # Run folds / splits
     fold_results = []
     for f, (tr_e, va_e, te_e) in enumerate(splits):
         tag = f"Fold {f + 1}/{len(splits)}" if kfold else "Run"
@@ -1325,7 +1320,7 @@ def main():
                     seed=args.seed + f, tag=tag, compute_pq=compute_pq,
                     resume_fold_dir=resume_fold_dir))
 
-    # ---- Tổng hợp & xuất bảng giống bài báo ----
+    # Aggregate and export results
     caption, paper_df, ablation_df, summ = write_results(
         run_dir, dataset_name, args.run_name, fold_results, hp, kfold, params_m, gflops, compute_pq)
 
@@ -1337,8 +1332,8 @@ def main():
     print("\nAblation row (Dice / IoU / HD95):")
     print(ablation_df.to_string(index=False))
     if kfold:
-        print(f"\n(± = độ lệch chuẩn giữa {kfold} fold)")
-    print(f"\nKết quả đã lưu tại:\n{run_dir}")
+        print(f"\n(± = standard deviation across {kfold} folds)")
+    print(f"\nResults saved to:\n{run_dir}")
     print("=" * 70)
 
 
