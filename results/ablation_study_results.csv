@@ -1,5 +1,8 @@
-Configuration,Edge Weight,Ablation Description
-M1: Full Proposed SG-PANet (SOTA),0.5,Mô hình đề xuất đầy đủ: DP-SE + Light-ASPP + ABG + SGE Loss (lambda=0.5)
-M2: SG-PANet w/o Edge Supervision,0.0,Bóc tách hàm mất mát biên: Đặt lambda = 0.0
-M3: SG-PANet w/o Adaptive Boundary Gate,0.5,Bóc tách cổng điều hòa biên: Bỏ qua ABG
-M4: SG-PANet with Standard SE (No MaxPool),0.5,"Bóc tách Dual-Pooling: Chỉ dùng AvgPool, loại bỏ MaxPool"
+Configuration,Params (M),CoNIC Dice (%),CoNIC PQ (%),CoNIC HD95 (px),CoNIC Edge Dice (%),PH2 Dice (%)
+M1: Baseline SGD-Net,76.05,81.16,-,10.29,-,92.39
+M2: + MiT-B0 Backbone,11.60,83.42,58.65,9.94,65.27,93.36
+M3: + IN & LeakyReLU,11.60,82.67,57.11,11.49,65.11,92.54
+M4: + Dual-Pooling SE (DP-SE),11.67,82.73,57.29,10.36,65.46,93.80
+M5: + CMSC (r in {1, 2}),12.07,82.77,57.62,10.57,65.62,93.17
+M6: + Asymmetric Decoder (SDB+GDB),9.38,82.99,57.37,10.32,65.42,92.28
+M7: + ABG (Full SGAH),9.42,83.07,58.55,9.12,-,93.19

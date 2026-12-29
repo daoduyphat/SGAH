@@ -1,17 +1,17 @@
-# cau hinh du lieu va huan luyen sgd-net
+# SGAH dataset and training configuration
 
-# chon dataset muon chay: 'conic', 'isic2018', hoac 'cross_dataset'
+# Target benchmark: 'conic', 'isic2018', or 'cross_dataset' (ISIC 2016 -> PH2)
 dataset_name: "conic"
 
-# duong dan goc toi cac thu muc du lieu da duoc xu ly chuan hoa
+# Root directories for preprocessed datasets (images/, masks/, boundaries/)
 data_dirs:
   conic: "datasets/CoNIC/CoNIC-dataset"
-  isic2018: "datasets/ISIC2018_SGDNet_Data"
+  isic2018: "datasets/ISIC2018_SGAH_Data"
   isic2016_ph2: "datasets/ISIC2016&PH2/ISIC2016_PH2"
 
-# cac sieu tham so huan luyen (hyperparameters)
+# Unified 50-epoch training hyperparameters
 training:
-  batch_size: 16
+  batch_size: 8
   epochs: 50
   lr: 0.0001
   num_workers: 4
@@ -19,8 +19,9 @@ training:
   input_channels: 3
   num_classes: 1
   pretrained: true
+  deep_supervision: false
 
-# trong so cho ham loss (phan vung + duong bien)
+# Composite loss weights: L_total = seg_weight * L_seg + edge_weight * L_edge
 loss_weights:
   seg_weight: 1.0
   edge_weight: 0.5

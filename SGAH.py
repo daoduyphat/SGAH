@@ -1,4 +1,4 @@
-"""SG-PANet (SGDNet): Structural-Guidance Panoptic & Segmentation Network."""
+"""SGAH: Structurally-Guided Asymmetric Hybrid Network for Medical Image Segmentation."""
 
 import io
 import math
@@ -542,8 +542,8 @@ class RefinementHead(nn.Module):
         return self.refine(F.interpolate(x, size=target_hw, mode="bilinear", align_corners=False))
 
 
-class SGDNet(nn.Module):
-    """SG-PANet / SGDNet unified architecture with HR-Stem, MiT-B0, SGE, SGDC, and hybrid U-Net++ decoder."""
+class SGAH(nn.Module):
+    """SGAH unified architecture with HR-Stem, MiT-B0, CMSC, HR-SGE, SGDC, and asymmetric hybrid U-Net++ decoder."""
 
     def __init__(
         self,
@@ -735,6 +735,4 @@ def load_mit_b0_weights(encoder: MiTB0Encoder, ckpt_path: str = None) -> None:
         print(f"[WARNING] Could not load ImageNet weights ({exc}), training from scratch.")
 
 
-PANet = SGDNet
-SegFormer8 = SGDNet
-SegFormerUnified = SGDNet
+SGDNet = SGAH

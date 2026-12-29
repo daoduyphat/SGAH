@@ -1,103 +1,56 @@
 """
-train.py - Huấn luyện & đánh giá PANet theo config.yaml
+train.py - Training and evaluation script for SGAH using config.yaml.
 
-Các file cùng cấp:
+Sibling files:
     ./train.py
-    ./PANet.py       (định nghĩa SGDNet)
-    ./dataset.py     (SGDNetDataset, get_transforms)
-    ./config.yaml    (cấu hình dữ liệu + huấn luyện)
+    ./SGAH.py        (SGAH model definition)
+    ./dataset.py     (SGAHDataset, get_transforms)
+    ./config.yaml    (dataset and training configuration)
 """
 
+import argparse
+import json
 import os
+import random
+import shutil
 import sys
 import time
-import json
-import random
-import argparse
-import importlib.util
-
-import numpy as np
-import pandas as pd
-import yaml
 
 import matplotlib
-matplotlib.use("Agg")  # backend không cần màn hình, chỉ lưu ảnh ra file
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
-from scipy.ndimage import binary_erosion, distance_transform_edt, label
-
+import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
-from torch.utils.data import Dataset, DataLoader
+import yaml
+from scipy.ndimage import binary_erosion, distance_transform_edt, label
+from torch.utils.data import DataLoader, Dataset
 from tqdm.auto import tqdm
 
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
-# Đảm bảo import được SRNet.py và dataset.py (cùng cấp với train.py)
-# dù người dùng chạy script từ thư mục nào.
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SCRIPT_DIR)
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 
-def _load_sg_panet_from_file():
-    """Load SG-PANet.py via importlib.util since its filename contains a hyphen."""
-    sg_panet_path = os.path.join(SCRIPT_DIR, "SG-PANet.py")
-    if not os.path.isfile(sg_panet_path):
-        return None
-    spec = importlib.util.spec_from_file_location("SG_PANet", sg_panet_path)
-    if spec is None or spec.loader is None:
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["SG_PANet"] = mod
-    spec.loader.exec_module(mod)
-    cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
-    if cls is not None:
-        return cls, "SG-PANet"
-    return None
+from SGAH import SGAH                                  # noqa: E402
+from dataset import SGAHDataset, get_transforms        # noqa: E402
 
 
 def load_model_class(model_name: str = None):
-    if model_name:
-        m_lower = str(model_name).lower()
-        if m_lower in ["sg-panet", "sg_panet", "sgpanet", "panet", "pa_net", "pa-net", "seg_former_8", "v8", "8", "pa12", "pa_12", "pa-12", "12", "seg_former_final", "final", "seg_former_unified", "unified"]:
-            loaded = _load_sg_panet_from_file()
-            if loaded is not None:
-                return loaded
-            for mod_candidate in ["PANet", "seg_former_8", "seg_former_unified"]:
-                try:
-                    mod = __import__(mod_candidate, fromlist=["SGDNet", "PANet"])
-                    cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
-                    if cls is not None:
-                        return cls, mod_candidate
-                except ImportError:
-                    continue
-        elif m_lower in ["seg_former_5", "v5", "5"]:
-            from seg_former_5 import SGDNet
-            return SGDNet, "seg_former_5"
-        elif m_lower in ["seg_former_4", "v4", "4"]:
-            from seg_former_4 import SGDNet
-            return SGDNet, "seg_former_4"
-        elif m_lower in ["srnet", "v1", "1"]:
-            from SRNet import SGDNet
-            return SGDNet, "SRNet"
+    """Resolve the requested model class (defaults to SGAH from SGAH.py)."""
+    if model_name is None or str(model_name).lower() in ("sgah", "default"):
+        return SGAH, "SGAH"
+    mod = __import__(model_name, fromlist=["SGAH", "SGDNet"])
+    cls = getattr(mod, "SGAH", getattr(mod, "SGDNet", None))
+    if cls is None:
+        raise ImportError(f"Could not find SGAH or SGDNet in module '{model_name}'.")
+    return cls, model_name
 
-    # Auto-detect theo độ ưu tiên SG-PANet > PANet > seg_former_8 > seg_former_unified > seg_former_5 > seg_former_4 > SRNet
-    loaded = _load_sg_panet_from_file()
-    if loaded is not None:
-        return loaded
-    for mod_name in ["PANet", "seg_former_8", "seg_former_unified", "seg_former_5", "seg_former_4", "SRNet"]:
-        try:
-            mod = __import__(mod_name, fromlist=["SGDNet", "PANet"])
-            cls = getattr(mod, "PANet", getattr(mod, "SGDNet", None))
-            if cls is not None:
-                return cls, mod_name
-        except ImportError:
-            continue
-    raise ImportError("Không tìm thấy file mô hình nào trong [SG-PANet.py, PANet.py, seg_former_8.py, seg_former_unified.py, seg_former_5.py, seg_former_4.py, SRNet.py]!")
 
-SGDNet, MODEL_SOURCE = load_model_class()
-from dataset import SGDNetDataset, get_transforms     # noqa: E402
+ModelClass, MODEL_SOURCE = load_model_class()
 
 
 # HẰNG SỐ
@@ -177,7 +130,7 @@ def resolve_data_dir(cfg, dataset_name):
     return os.path.normpath(path)
 
 
-# DATASET (dùng SGDNetDataset của dataset.py)
+# Dataset helpers (using SGAHDataset from dataset.py)
 
 def get_sized_transforms(subset, image_size):
     """
@@ -223,8 +176,8 @@ def build_sets(root, image_size):
             if not os.path.isdir(os.path.join(sub_dir, need)):
                 raise FileNotFoundError(f"Thiếu thư mục: {os.path.join(sub_dir, need)}")
 
-        a = SGDNetDataset(root, subset=subset, transform=get_sized_transforms("train", image_size))
-        e = SGDNetDataset(root, subset=subset, transform=get_sized_transforms("val", image_size))
+        a = SGAHDataset(root, subset=subset, transform=get_sized_transforms("train", image_size))
+        e = SGAHDataset(root, subset=subset, transform=get_sized_transforms("val", image_size))
 
         # os.listdir không đảm bảo thứ tự -> sắp xếp để tái lập được (2 bản phải cùng thứ tự)
         a.file_names.sort()
@@ -240,10 +193,7 @@ def build_sets(root, image_size):
 
 
 class PooledDataset(Dataset):
-    """
-    Dataset "gộp": danh sách entries = [(subset, idx), ...] trỏ vào các SGDNetDataset gốc.
-    Nhờ vậy có thể trộn ảnh từ train/val/test để chia k-fold mà không cần sửa dataset.py.
-    """
+    """Pooled dataset indexing (subset, idx) entries across multiple SGAHDataset subsets for k-fold CV."""
 
     def __init__(self, entries, sets):
         self.entries = entries
@@ -372,15 +322,7 @@ def dice_loss_from_logits(logits, targets, smooth=1.0):
 
 
 def multi_scale_boundary_structure_loss(logits, masks):
-    """
-    Scale-Adaptive Multi-Scale Structure IoU Loss (Bản 10):
-    Giải quyết triệt để xung đột kích thước giữa tế bào vi mô CoNIC (8-15px)
-    và khối u da ISIC (100-200px).
-    - diff3: kernel 3x3 bắt trọn 1-pixel ranh giới ngăn cách giữa các tế bào CoNIC mà không làm dính chùm.
-    - diff7: kernel 7x7 bắt vùng chuyển tiếp trung gian.
-    - diff15: kernel 15x15 bao bọc vùng rìa mờ của khối u da ISIC.
-    Tổng hệ số biên đạt tối đa 5.0 (1.0 + 1.5 + 1.5 + 1.0) bảo toàn sức mạnh tối ưu ranh giới của Bản 9.
-    """
+    """Scale-adaptive multi-scale boundary structure IoU + BCE loss."""
     diff3 = torch.abs(F.avg_pool2d(masks, kernel_size=3, stride=1, padding=1) - masks)
     diff7 = torch.abs(F.avg_pool2d(masks, kernel_size=7, stride=1, padding=3) - masks)
     diff15 = torch.abs(F.avg_pool2d(masks, kernel_size=15, stride=1, padding=7) - masks)
@@ -396,15 +338,8 @@ def multi_scale_boundary_structure_loss(logits, masks):
     return (wbce + wiou).mean()
 
 
-class SGDNetLoss(nn.Module):
-    """
-    Hàm mất mát chính thức Bản 8 (BCE + Dice kết hợp Decoupled Deep Supervision):
-    1. Đầu ra chính (out): BCE + Dice chuẩn mực (nnU-Net & bài báo gốc shi26a)
-       đã được kiểm chứng thực nghiệm đạt 82.98% Dice trên CoNIC và 90.53% trên ISIC 2018.
-    2. Các nhánh phụ (aux3, aux2): Giám sát sâu đa tầng với trọng số (0.3, 0.2)
-       giúp gradient truyền thẳng vào các tầng giải mã sâu, tăng cường khả năng tổng quát hóa.
-    3. SGE Edge Loss: Dice + 0.5 * BCE.
-    """
+class SGAHLoss(nn.Module):
+    """Composite segmentation (BCE + Dice) and HR-SGE boundary supervision loss with optional deep supervision."""
 
     def __init__(self, seg_weight=1.0, edge_weight=0.5, aux_weights=(0.3, 0.2), use_boundary_loss=False):
         super().__init__()
@@ -609,7 +544,7 @@ def train_one_epoch(model, loader, criterion, optimizer, scheduler,
         masks = masks.to(device, non_blocking=True)
         bounds = bounds.to(device, non_blocking=True)
 
-        # SGDNet trả về (mask phân vùng, bản đồ viền) đều ở dạng logits
+        # SGAH returns (segmentation logits, boundary logits)
         seg_logits, edge_logits = model(imgs)
 
         loss, l_seg, l_edge = criterion(seg_logits, edge_logits, masks, bounds)
@@ -681,12 +616,11 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
     epochs = hp["epochs"]
     model.to(device)
 
-    best_path = os.path.join(out_dir, "SGDNet_best.pth")
+    best_path = os.path.join(out_dir, "SGAH_best.pth")
     if resume_ckpt and os.path.exists(resume_ckpt):
         model.load_state_dict(torch.load(resume_ckpt, map_location=device))
-        print(f"[{tag}] Đã nạp checkpoint resume từ: {resume_ckpt}")
+        print(f"[{tag}] Loaded resume checkpoint from: {resume_ckpt}")
         if os.path.abspath(resume_ckpt) != os.path.abspath(best_path):
-            import shutil
             shutil.copy(resume_ckpt, best_path)
 
     optimizer = torch.optim.Adam(model.parameters(), lr=hp["lr"])
@@ -706,8 +640,8 @@ def train_model(model, train_loader, val_loader, device, hp, out_dir, tag,
             lr_lambda=lambda step: max(0.0, 1.0 - step / max(1, total_steps)) ** POLY_POWER,
         )
 
-    criterion = SGDNetLoss(hp["seg_weight"], hp["edge_weight"],
-                           use_boundary_loss=hp.get("use_boundary_loss", False))
+    criterion = SGAHLoss(hp["seg_weight"], hp["edge_weight"],
+                         use_boundary_loss=hp.get("use_boundary_loss", False))
 
     if prev_history:
         history = {k: list(v) for k, v in prev_history.items()}
@@ -808,10 +742,7 @@ def plot_training_curves(history, out_path, title=""):
 # (Các cột baseline CTO trong bài báo không tái tạo được vì không có mô hình CTO.)
 
 class GuidanceHook:
-    """
-    Bắt đầu ra của SGE.out_guidance (bản đồ hướng dẫn cấu trúc đa kênh, 16 kênh) bằng
-    forward hook, để không phải sửa SRNet.py.
-    """
+    """Capture the 16-channel HR-SGE guidance tensor via a forward hook without modifying SGAH.py."""
 
     def __init__(self, model):
         self.feat = None
@@ -959,32 +890,32 @@ def run_one(hp, train_e, val_e, test_e, aug_sets, eval_sets, device, out_dir, se
     model_kwargs = dict(num_classes=hp["num_classes"],
                         input_channels=hp["input_channels"],
                         pretrained=hp["pretrained"])
-    deep_sup = hp.get("deep_supervision", True)
+    deep_sup = hp.get("deep_supervision", False)
     try:
-        model = SGDNet(deep_supervision=deep_sup, **model_kwargs).to(device)
+        model = ModelClass(deep_supervision=deep_sup, **model_kwargs).to(device)
     except TypeError:
-        model = SGDNet(**model_kwargs).to(device)
+        model = ModelClass(**model_kwargs).to(device)
 
-    criterion = SGDNetLoss(hp["seg_weight"], hp["edge_weight"],
-                           use_boundary_loss=hp.get("use_boundary_loss", False))
+    criterion = SGAHLoss(hp["seg_weight"], hp["edge_weight"],
+                         use_boundary_loss=hp.get("use_boundary_loss", False))
 
     resume_ckpt = None
     start_epoch = 1
     prev_history = None
 
     if resume_fold_dir and os.path.isdir(resume_fold_dir):
-        prev_best = os.path.join(resume_fold_dir, "SGDNet_best.pth")
+        prev_best = os.path.join(resume_fold_dir, "SGAH_best.pth")
+        if not os.path.exists(prev_best):
+            prev_best = os.path.join(resume_fold_dir, "SGDNet_best.pth")
         prev_log = os.path.join(resume_fold_dir, "logs", "training_log.txt")
         if os.path.exists(prev_best) and os.path.exists(prev_log):
             prev_history = parse_training_log(prev_log)
             completed_epochs = len(prev_history["dice"]) if prev_history else 0
 
             if completed_epochs >= hp["epochs"]:
-                # Fold đã hoàn thành đầy đủ từ trước
-                print(f"[{tag}] Fold đã hoàn thành đầy đủ {completed_epochs}/{hp['epochs']} epochs từ trước!")
-                best_path = os.path.join(out_dir, "SGDNet_best.pth")
+                print(f"[{tag}] Fold already completed {completed_epochs}/{hp['epochs']} epochs.")
+                best_path = os.path.join(out_dir, "SGAH_best.pth")
                 if os.path.abspath(resume_fold_dir) != os.path.abspath(out_dir):
-                    import shutil
                     shutil.copy(prev_best, best_path)
                     os.makedirs(os.path.join(out_dir, "logs"), exist_ok=True)
                     shutil.copy(prev_log, os.path.join(out_dir, "logs", "training_log.txt"))
@@ -1207,44 +1138,44 @@ def write_results(out_dir, dataset_name, run_name, fold_results, hp, kfold, para
 # THAM SỐ DÒNG LỆNH
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Train SGD-Net theo config.yaml")
+    p = argparse.ArgumentParser(description="Train and evaluate SGAH using config.yaml")
 
     p.add_argument("--config", type=str, default=DEFAULT_CONFIG, help="Path to config.yaml")
     p.add_argument("--output", type=str, default="outputs", help="Output directory")
 
-    # Ghi de config
+    # Config overrides
     p.add_argument("--dataset", type=str, default=None, choices=list(DATASET_TO_DIR_KEY),
                    help="Dataset name override")
     p.add_argument("--epochs", type=int, default=None)
     p.add_argument("--batch-size", type=int, default=None)
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--edge-weight", type=float, default=None,
-                   help="Edge loss weight override")
+                   help="Auxiliary boundary loss weight (lambda) override")
 
-    # Danh gia / xuat ket qua
+    # Evaluation and logging options
     p.add_argument("--kfold", type=int, default=None,
                    help="K-fold CV (5 for isic2018, 0 for standard split)")
-    p.add_argument("--run-name", type=str, default="SGD-Net (Proposed)",
-                   help="Method name displayed in results table")
-    p.add_argument("--num-vis", type=int, default=8, help="Number of qualitative samples")
+    p.add_argument("--run-name", type=str, default="SGAH (Ours)",
+                   help="Method name displayed in results tables")
+    p.add_argument("--num-vis", type=int, default=8, help="Number of qualitative samples to save")
     p.add_argument("--save-all-preds", action="store_true", help="Save predictions for all test images")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--resume-dir", type=str, default=None,
-                   help="Path to previous run directory to resume interrupted or remaining folds")
+                   help="Path to a previous run directory to resume interrupted or remaining folds")
     p.add_argument("--model", type=str, default=None,
-                   help="Model version override: '8', 'PA12', 'seg_former_8', 'seg_former_5', 'seg_former_4', 'SRNet'")
+                   help="Model module override (default: SGAH)")
     p.add_argument("--tta", action="store_true",
-                   help="Enable Test-Time Augmentation (TTA) during test evaluation")
+                   help="Enable 4-view flip Test-Time Augmentation (TTA) during test evaluation")
     p.add_argument("--deep-supervision", action="store_true",
-                   help="Enable multi-level Deep Supervision (mặc định TẮT cho Bản 8 để đạt Dice tối đa)")
+                   help="Enable multi-level auxiliary deep supervision (disabled by default)")
     p.add_argument("--no-deep-supervision", action="store_true",
-                   help="Disable multi-level Deep Supervision")
+                   help="Disable multi-level auxiliary deep supervision")
     p.add_argument("--use-boundary-loss", action="store_true",
-                   help="Enable Scale-Adaptive Boundary Structure Loss (mặc định dùng BCE + Dice)")
+                   help="Enable scale-adaptive boundary structure loss (default: BCE + Dice)")
     p.add_argument("--threshold", type=float, default=0.5,
                    help="Segmentation probability threshold (default: 0.5)")
     p.add_argument("--compute-pq", action="store_true",
-                   help="Tính toán Panoptic Quality (PQ) cho toàn bộ dataset (mặc định luôn tự bật cho CoNIC)")
+                   help="Compute Panoptic Quality (PQ) on test splits (enabled automatically for CoNIC)")
 
     return p.parse_args()
 
@@ -1261,7 +1192,7 @@ def main():
 
     tr, lw = cfg["training"], cfg["loss_weights"]
 
-    # Deep supervision: mặc định TẮT theo Bản 8 nguyên gốc để đạt Dice tối đa
+    # Deep supervision is disabled by default for unified single-head evaluation
     deep_sup = False
     if args.deep_supervision:
         deep_sup = True
@@ -1289,10 +1220,10 @@ def main():
         "threshold": float(args.threshold),
     }
 
-    # Cho phép ghi đè kiến trúc mô hình từ dòng lệnh
-    global SGDNet, MODEL_SOURCE
+    # Allow overriding the model architecture from CLI
+    global ModelClass, MODEL_SOURCE
     if args.model:
-        SGDNet, MODEL_SOURCE = load_model_class(args.model)
+        ModelClass, MODEL_SOURCE = load_model_class(args.model)
     hp["model"] = MODEL_SOURCE
 
     # Tự động đồng bộ hyperparameters từ config_used.json của run trước nếu có
@@ -1329,7 +1260,7 @@ def main():
     root = resolve_data_dir(cfg, dataset_name)
 
     print("\n" + "=" * 70)
-    print(f"SGD-Net Architecture: {MODEL_SOURCE}")
+    print(f"SGAH Architecture: {MODEL_SOURCE}")
     print("=" * 70)
     print(f"Dataset     : {dataset_name}")
     print(f"Data dir    : {root}")
@@ -1337,9 +1268,9 @@ def main():
     print(f"Epochs/BS/LR: {hp['epochs']} / {hp['batch_size']} / {hp['lr']}")
     print(f"Loss weights: seg={hp['seg_weight']}, edge={hp['edge_weight']}")
     print(f"Threshold   : {hp['threshold']}")
-    print(f"Deep Sup    : {hp['deep_supervision']} (TẮT cho Bản 8 để đạt Dice tối đa)" if not hp['deep_supervision'] else f"Deep Sup    : {hp['deep_supervision']} (BẬT)")
+    print(f"Deep Sup    : {hp['deep_supervision']}")
     print(f"TTA Test    : {hp['tta']}")
-    print(f"K-fold      : {kfold if kfold else 'không (dùng split có sẵn)'}")
+    print(f"K-fold      : {kfold if kfold else 'None (standard split)'}")
     if args.resume_dir:
         print(f"Resume dir : {args.resume_dir}")
     print("=" * 70)
@@ -1357,9 +1288,9 @@ def main():
         json.dump({"dataset": dataset_name, "data_dir": root, "kfold": kfold,
                    "hyperparameters": hp, "seed": args.seed}, f, indent=2, ensure_ascii=False)
 
-    # ---- Params & GFLOPs (không cần tải trọng số pretrained để đếm) ----
+    # Params & GFLOPs (no pretrained weights required for profiling)
     size = hp["image_size"]
-    tmp = SGDNet(num_classes=1, input_channels=hp["input_channels"], pretrained=False).to(device)
+    tmp = ModelClass(num_classes=1, input_channels=hp["input_channels"], pretrained=False).to(device)
     total_params, trainable_params = count_params(tmp)
     gflops = count_gflops(tmp, device, (1, hp["input_channels"], size, size))
     del tmp
